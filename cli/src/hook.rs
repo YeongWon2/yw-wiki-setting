@@ -216,8 +216,17 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
         if unknown_cwd {
             // 기준 폴더를 모르면 쓰기 여부를 인자로 가릴 수 없다: 읽기 전용 명령만 통과(sed · awk · perl · find · 셸 · eval은 쓸 수 있어 제외)
             let read_only_here = READONLY.contains(&argv0.as_str()) && !["sed", "awk", "perl", "find", "xargs"].contains(&argv0.as_str())
-                || argv0 == "git" && args.first().map(|g| ["log", "show", "diff", "status", "blame", "ls-files", "grep"].contains(&g.as_str())).unwrap_or(false);
-            let redirect = args.iter().any(|a| a.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&').starts_with('>') && !a.ends_with("/dev/null"));
+                || argv0 == "git" && ["log", "show", "diff", "status", "blame", "ls-files", "grep", "rev-parse", "rev-list", "merge-base", "cat-file"].contains(&git_sub(args));
+            // 리디렉션 대상이 정확히 /dev/null일 때만 예외(>f 붙임꼴 또는 > 다음 낱말)
+            let redirect = args.iter().enumerate().any(|(k, a)| {
+                let head = a.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
+                if !head.starts_with('>') {
+                    return false;
+                }
+                let t = head.trim_start_matches('>').trim_start_matches('|');
+                let target = if t.is_empty() { args.get(k + 1).map(String::as_str).unwrap_or("") } else { t };
+                target != "/dev/null"
+            });
             if !read_only_here || redirect {
                 return Some("기준 폴더를 알 수 없는 cd(변수 · 명령 치환 · 글롭) 뒤에는 읽기 명령만 씁니다. cd를 글자 그대로 쓰거나 절대 경로로 따로 실행합니다".into());
             }
@@ -306,12 +315,20 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
             };
             k += 1;
             let Some(t) = target else { continue };
+            if is_redirect && (t.starts_with('&') || t == "-") {
+                continue; // 2>&1 · >&2 · >&- 는 파일 디스크립터 복제 · 닫기
+            }
             if t.starts_with('-') && !is_redirect {
                 continue;
             }
             let Some(rel) = rel_of(root, &t, cwd) else {
                 // 위키 밖: 실행 파일 덮기는 누구든, 서브에이전트는 어떤 쓰기도 막는다
-                let writes = is_redirect || !(READONLY.contains(&argv0.as_str()) && !in_place);
+                // git config · branch · tag · remote는 읽기도 쓰기도 되므로 위키 밖에서는 인자 없는 꼴(목록 보기)만 읽기로 본다
+                let git_read = argv0 == "git" && {
+                    let sub = git_sub(args);
+                    GIT_READ.contains(&sub) && (!["config", "branch", "tag", "remote"].contains(&sub) || args.iter().any(|a| a == "--get" || a == "--list" || a == "-l" || a == "-v" || a == "--show-current" || a == "get-url"))
+                };
+                let writes = is_redirect || !(READONLY.contains(&argv0.as_str()) && !in_place || git_read);
                 if writes {
                     if let Some(why) = outside_rule(&t, cwd, subagent) {
                         return Some(why);
@@ -325,7 +342,7 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
                 return Some("원본(0.RAW)은 지우거나 옮기지 않습니다".into());
             }
             let Some(why) = write_rule(root, &rel, subagent) else { continue };
-            let readonly = READONLY.contains(&argv0.as_str()) && !in_place && !find_delete || argv0 == "git" && args.first().map(|g| ["log", "show", "diff", "status", "blame", "ls-files", "grep", "add", "commit"].contains(&g.as_str())).unwrap_or(false);
+            let readonly = READONLY.contains(&argv0.as_str()) && !in_place && !find_delete || argv0 == "git" && ["log", "show", "diff", "status", "blame", "ls-files", "grep", "add", "commit", "rev-parse", "rev-list", "merge-base", "cat-file"].contains(&git_sub(args));
             if is_redirect || !readonly {
                 return Some(why);
             }
@@ -411,6 +428,25 @@ fn split_quoted(cmd: &str) -> (Vec<(String, String)>, bool) {
     out.push((cur, String::new()));
     (out.into_iter().filter(|(s, _)| !s.trim().is_empty()).collect(), sq || dq)
 }
+
+/// git의 하위 명령(앞의 -C <경로> · -c <설정> · --옵션은 건너뜀)
+fn git_sub(args: &[String]) -> &str {
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if a == "-C" || a == "-c" || a == "--git-dir" || a == "--work-tree" || a == "--namespace" {
+            i += 2;
+        } else if a.starts_with('-') {
+            i += 1;
+        } else {
+            return a;
+        }
+    }
+    ""
+}
+
+/// git 읽기 전용 하위 명령
+const GIT_READ: &[&str] = &["log", "show", "diff", "status", "blame", "ls-files", "grep", "rev-parse", "rev-list", "merge-base", "cat-file", "describe", "shortlog", "ls-tree", "branch", "tag", "remote", "config"];
 
 fn base(w: &str) -> String {
     w.rsplit('/').next().unwrap_or(w).to_string()

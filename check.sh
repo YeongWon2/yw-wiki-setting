@@ -267,6 +267,14 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x" "cd /tmp && echo x > README.md" "ls; cd /tmp && echo x > README.md" "cd \$HOME && ls -la" "cd \$HOME && git log -1" "grep -n 'a\\|b' README.md" "echo 'a; rm 0.RAW/1.NOTES/원본.md'" "python3 -c \"print(open('2.LLM_WIKI/index.md').read()[:9])\"" "git config --get user.name"; do
     out=$(hsh "$c"); [ -z "$out" ] || fail "$p 훅이 막음: $c"
   done
+  # 서브에이전트: 다른 저장소 · 세션 읽기(git -C … log · blame · 2>&1)는 통과, 위키 밖 쓰기는 막힘
+  hsub() { python3 -c 'import json,sys;print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[1],"session_id":"t","agent_id":"a1","tool_input":{"command":sys.argv[2]}}))' "$W" "$1" | (cd "$W" && "$BIN" hook --tool claude); }
+  for c in "git -C $TMP log --oneline -3" "git -C $TMP blame --line-porcelain a.md" "yw-wiki version 2>&1" "ls 1.WIKI_CHANGES 2>&1" "git -C $TMP merge-base --is-ancestor HEAD HEAD"; do
+    out=$(hsub "$c"); [ -z "$out" ] || fail "$p 서브에이전트 읽기를 막음: $c"
+  done
+  for c in "git log > /tmp/x.txt" "git -C /tmp/r commit -m x" "cp a /tmp/b"; do
+    hsub "$c" | grep -q deny || fail "$p 서브에이전트 밖 쓰기를 못 막음: $c"
+  done
   [ -f "$W/.codex/hooks.json" ] && grep -q "hook --tool codex" "$W/.codex/hooks.json" || fail "$p Codex 훅 설정 없음"
   git -C "$W" check-ignore -q "1.WIKI_CHANGES/$B/inventory.json" || fail "$p 조사 묶음이 git에 올라감"
   git -C "$W" check-ignore -q "1.WIKI_CHANGES/questions/x.md" && fail "$p 질문 폴더까지 git에서 빠짐"

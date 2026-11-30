@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const HELP: &str = "yw-wiki flow list                 흐름 목록
-yw-wiki flow start <흐름>          시작 (update · update-code · query · review · lint)
+yw-wiki flow start <흐름>          시작 (update · ingest · ingest-code · query · review · lint)
 yw-wiki flow next                 지금 단계 보기
 yw-wiki flow done [--note \"…\"]    지금 단계 검사 → 통과하면 다음 단계
 yw-wiki flow skip --note \"이유\"    optional 단계만 건너뜀
