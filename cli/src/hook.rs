@@ -163,11 +163,13 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
             }
         }
     }
-    // ; && || | 줄바꿈으로 조각을 나눈다(따옴표 밖에서만). 앞 조각의 cd는 뒤 조각의 기준 폴더가 된다
-    let mut cur = cwd.to_path_buf();
-    for seg in split_segments(cmd) {
-        let here = cur.clone();
-        let cwd = here.as_path();
+    // ; && || | 줄바꿈으로 조각을 나눈다. 따옴표 밖에서만 나누되, 셸과 어긋날 수 있으면($'…' · 닫히지 않은 따옴표 · shlex 실패)
+    // 따옴표 안까지 모두 나눈다(더 많이 막는 쪽). 기준 폴더는 확실한 cd(있는 폴더를 글자 그대로, 뒤가 &&)만 바꾸고,
+    // 그 밖의 cd(실패할 수 있음 · cd - · 변수 · 파이프 안)는 원래 폴더도 함께 본다
+    let segs = split_segments(cmd);
+    let mut bases: Vec<PathBuf> = vec![cwd.to_path_buf()];
+    let mut visited: Vec<PathBuf> = vec![cwd.to_path_buf()]; // cd - · popd는 거친 어느 폴더로든 돌아갈 수 있다
+    for (seg, sep) in segs {
         let seg = seg.as_str();
         let words = shlex::split(seg).unwrap_or_else(|| seg.split_whitespace().map(String::from).collect());
         let mut i = 0;
@@ -177,11 +179,42 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
         }
         let Some(argv0) = words.get(i).map(|w| base(w)) else { continue };
         let args = &words[i + 1..];
-        if argv0 == "cd" || argv0 == "pushd" {
-            let to = args.iter().find(|a| !a.starts_with('-')).cloned().unwrap_or_else(|| "~".into());
-            cur = if to.starts_with('~') { wiki::expand(&to) } else if Path::new(&to).is_absolute() { PathBuf::from(&to) } else { cwd.join(&to) };
+        if ["cd", "pushd", "popd", "chdir"].contains(&argv0.as_str()) {
+            let plain: Vec<&String> = args.iter().filter(|a| !a.starts_with('-') && !a.starts_with('+')).collect();
+            let literal = argv0 == "cd" && plain.len() == 1 && args.len() == 1 && !plain[0].chars().any(|c| "$`*?[]{}\\".contains(c)) && !(plain[0].starts_with('~') && !plain[0].starts_with("~/") && plain[0] != "~");
+            let resolve = |b: &Path, to: &str| -> PathBuf { if to.starts_with('~') { wiki::expand(to) } else if Path::new(to).is_absolute() { PathBuf::from(to) } else { b.join(to) } };
+            let targets: Vec<PathBuf> = if literal { bases.iter().map(|b| resolve(b, plain[0])).filter(|t| t.is_dir()).collect() } else { vec![] };
+            for t in &targets {
+                if !visited.contains(t) {
+                    visited.push(t.clone());
+                }
+            }
+            if literal && sep == "&&" && !targets.is_empty() && targets.len() == bases.len() {
+                bases = targets; // 확실히 옮겨 간다(실패하면 && 뒤는 돌지 않는다)
+            } else {
+                // 옮겨 갔을 수도, 실패했을 수도, 이전 폴더로 돌아갔을 수도 있다: 거친 폴더를 모두 본다
+                for t in visited.iter() {
+                    if !bases.contains(t) {
+                        bases.push(t.clone());
+                    }
+                }
+            }
             continue;
         }
+        for here in bases.clone() {
+            let cwd = here.as_path();
+            if let Some(why) = segment_one(root, &argv0, args, cwd, subagent, depth) {
+                return Some(why);
+            }
+        }
+    }
+    None
+}
+
+/// 조각 하나(감싸기를 벗긴 명령 이름 · 인자)를 기준 폴더 하나로 판정한다
+fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: bool, depth: usize) -> Option<String> {
+    let argv0 = argv0.to_string();
+    {
         // sh -c "…" 안쪽도 같은 규칙으로
         if ["sh", "bash", "zsh", "dash"].contains(&argv0.as_str()) {
             if let Some(k) = args.iter().position(|a| a == "-c" || (a.starts_with('-') && a.ends_with('c') && !a.starts_with("--"))) {
@@ -294,8 +327,27 @@ fn outside_rule(p: &str, cwd: &Path, subagent: bool) -> Option<String> {
     None
 }
 
-/// 따옴표(' ") 밖의 && || ; | 줄바꿈에서 자른다. 백슬래시 이스케이프는 따옴표 상태를 바꾸지 않는다
-fn split_segments(cmd: &str) -> Vec<String> {
+/// (조각, 뒤 구분자 "&&" · "||" · ";" · "|" · "\n" · ""). 따옴표 밖에서만 자르되, 셸과 해석이 어긋날 수 있으면
+/// ($'…' ANSI 따옴표 · 닫히지 않은 따옴표 · shlex가 못 읽는 조각) 따옴표 안까지 모든 구분자에서 자른다
+fn split_segments(cmd: &str) -> Vec<(String, String)> {
+    let (parts, open) = split_quoted(cmd);
+    let suspicious = open || cmd.contains("$'") || cmd.contains("$\"") || parts.iter().any(|(p, _)| shlex::split(p).is_none());
+    if !suspicious {
+        return parts;
+    }
+    let mut out = vec![];
+    let re = fancy_regex::Regex::new(r"&&|\|\||[;|\n]").unwrap();
+    let mut last = 0;
+    for m in re.find_iter(cmd).flatten() {
+        out.push((cmd[last..m.start()].to_string(), m.as_str().to_string()));
+        last = m.end();
+    }
+    out.push((cmd[last..].to_string(), String::new()));
+    out.into_iter().filter(|(s, _)| !s.trim().is_empty()).collect()
+}
+
+/// 따옴표(' ") 밖의 구분자에서 자른다. (조각들, 끝에 따옴표가 열려 있는지)
+fn split_quoted(cmd: &str) -> (Vec<(String, String)>, bool) {
     let mut out = vec![];
     let mut cur = String::new();
     let (mut sq, mut dq, mut esc) = (false, false, false);
@@ -316,17 +368,27 @@ fn split_segments(cmd: &str) -> Vec<String> {
             dq = !dq;
             cur.push(c);
         } else if !sq && !dq && (c == ';' || c == '\n' || c == '|' || (c == '&' && cs.get(i + 1) == Some(&'&'))) {
-            out.push(std::mem::take(&mut cur));
-            if (c == '|' && cs.get(i + 1) == Some(&'|')) || c == '&' {
+            let sep = if c == '&' {
                 i += 1;
-            }
+                "&&"
+            } else if c == '|' && cs.get(i + 1) == Some(&'|') {
+                i += 1;
+                "||"
+            } else if c == '|' {
+                "|"
+            } else if c == ';' {
+                ";"
+            } else {
+                "\n"
+            };
+            out.push((std::mem::take(&mut cur), sep.to_string()));
         } else {
             cur.push(c);
         }
         i += 1;
     }
-    out.push(cur);
-    out.into_iter().filter(|s| !s.trim().is_empty()).collect()
+    out.push((cur, String::new()));
+    (out.into_iter().filter(|(s, _)| !s.trim().is_empty()).collect(), sq || dq)
 }
 
 fn base(w: &str) -> String {
