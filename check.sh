@@ -261,7 +261,8 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
     "echo \$'\\''; rm 0.RAW/1.NOTES/원본.md" "cd /nonexistent; rm 0.RAW/1.NOTES/원본.md" "cd /tmp && cd - && echo x > README.md" \
     "cd \$HOME && echo x > README.md" "cd /tmp | rm 0.RAW/1.NOTES/원본.md" \
     "true || cd /tmp && echo x > README.md" "cd -P 0.RAW/1.NOTES && rm 원본.md" "cd \$D && echo x > a.md" \
-    "cd \$D && sed -i '' s/a/b/ index.md" "cd \$D && sh -c 'rm a.md'" "cd \$D && git checkout ." "cd \$D && tar xf /tmp/a.tar"; do
+    "cd \$D && sed -i '' s/a/b/ index.md" "cd \$D && sh -c 'rm a.md'" "cd \$D && git checkout ." "cd \$D && tar xf /tmp/a.tar" \
+    "echo x >& 2.LLM_WIKI/index.md" "echo x >&" "git -c x=y commit -n -m z" "git -C . config core.hooksPath /dev/null"; do
     hsh "$c" | grep -q deny || fail "$p 훅이 못 막음: $c"
   done
   for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x" "cd /tmp && echo x > README.md" "ls; cd /tmp && echo x > README.md" "cd \$HOME && ls -la" "cd \$HOME && git log -1" "grep -n 'a\\|b' README.md" "echo 'a; rm 0.RAW/1.NOTES/원본.md'" "python3 -c \"print(open('2.LLM_WIKI/index.md').read()[:9])\"" "git config --get user.name"; do
@@ -274,7 +275,7 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
     out=$(hsub "$c"); [ -z "$out" ] || fail "$p 서브에이전트 읽기를 막음: $c"
   done
   for c in "git log > /tmp/x.txt" "git -C /tmp/r commit -m x" "cp a /tmp/b" "git -C /tmp/r -c core.pager=x log" "ls >&/tmp/out.txt" \
-    "git -C /tmp/r branch -D x" "git -C /tmp/r remote add o https://x" "git -C /tmp/r config user.name x"; do
+    "git -C /tmp/r branch -D x" "git -C /tmp/r remote add o https://x" "git -C /tmp/r config user.name x" "git --git-dir=/tmp/r/.git log"; do
     hsub "$c" | grep -q deny || fail "$p 서브에이전트 밖 쓰기를 못 막음: $c"
   done
   [ -f "$W/.codex/hooks.json" ] && grep -q "hook --tool codex" "$W/.codex/hooks.json" || fail "$p Codex 훅 설정 없음"

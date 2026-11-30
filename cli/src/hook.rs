@@ -262,7 +262,7 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
         }
         // 커밋 전 점검 끄기: commit -n(묶음 플래그 포함), git config로 hooksPath · alias 바꾸기
         if argv0 == "git" {
-            let sub = args.iter().find(|a| !a.starts_with('-')).map(String::as_str).unwrap_or("");
+            let sub = git_cmd(args);
             if sub == "commit" && args.iter().any(|a| a.starts_with('-') && !a.starts_with("--") && a[1..].chars().take_while(|c| c.is_ascii_alphabetic()).any(|c| c == 'n') && !a.starts_with("-m") && !a.starts_with("-F")) {
                 return Some("커밋 전 점검 건너뛰기(commit -n)는 쓰지 않습니다".into());
             }
@@ -306,9 +306,9 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
             // 리디렉션 대상: > >> >| 2> &> N>file 꼴
             let redir = fancy_regex::Regex::new(r"^(?:\d|&)?>{1,2}\|?(.*)$").ok()?.captures(a).ok().flatten().map(|m| m.get(1).map(|x| x.as_str().to_string()).unwrap_or_default());
             let (target, is_redirect) = match redir {
-                Some(t) if t.is_empty() => {
+                Some(t) if t.is_empty() || t == "&" => {
                     k += 1;
-                    (args.get(k).cloned(), true)
+                    (args.get(k).cloned().or_else(|| Some(String::new())), true)
                 }
                 Some(t) => (Some(t), true),
                 None => (Some(a.clone()), false),
@@ -319,6 +319,9 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
                 continue; // 2>&1 · >&2 · >&- 는 파일 디스크립터 복제 · 닫기
             }
             let t = if is_redirect { t.trim_start_matches('&').to_string() } else { t }; // >&파일 은 파일 쓰기
+            if is_redirect && t.trim().is_empty() {
+                return Some("리디렉션 대상을 알 수 없어 막습니다. 대상 파일을 붙여 씁니다".into());
+            }
             if t.starts_with('-') && !is_redirect {
                 continue;
             }
@@ -429,12 +432,30 @@ fn split_quoted(cmd: &str) -> (Vec<(String, String)>, bool) {
 
 /// git의 하위 명령(앞의 -C <경로> · -c <설정> · --옵션은 건너뜀)
 fn git_sub(args: &[String]) -> &str {
+    // 값 없는 안전한 전역 옵션만 건너뛴다. -C <경로>는 값을 건너뛴다. 그 밖(-c · --exec-path · --git-dir · 모르는 옵션)은 ""
+    const SAFE: &[&str] = &["--no-pager", "-P", "--no-replace-objects", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks"];
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
-        if a == "-c" || a.starts_with("--config-env") || a.starts_with("--exec-path") || a.starts_with("--git-dir") || a.starts_with("--work-tree") || a.starts_with("-c") && a.len() > 2 {
-            return ""; // 설정 · 실행 경로를 바꾸는 옵션: pager · textconv 등으로 명령이 돌 수 있다
-        } else if a == "-C" || a == "--namespace" {
+        if a == "-C" {
+            i += 2;
+        } else if SAFE.contains(&a) {
+            i += 1;
+        } else if a.starts_with('-') {
+            return "";
+        } else {
+            return a;
+        }
+    }
+    ""
+}
+
+/// git의 하위 명령 이름(옵션 · 그 값을 건너뜀). 쓰기 판정(commit -n · config)에 쓴다
+fn git_cmd(args: &[String]) -> &str {
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path", "--attr-source"].contains(&a) {
             i += 2;
         } else if a.starts_with('-') {
             i += 1;
