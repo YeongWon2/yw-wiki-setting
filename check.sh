@@ -239,10 +239,12 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   mkdir -p "$W/0.RAW/1.NOTES" && echo x > "$W/0.RAW/1.NOTES/원본.md"
   for c in "cp /tmp/x 2.LLM_WIKI/index.md" "sed -i '' s/a/b/ 2.LLM_WIKI/log.md" "echo x | tee -a 2.LLM_WIKI/log.md" "ls 2> AGENTS.md" \
     "sh -c 'rm 0.RAW/1.NOTES/원본.md'" "find 0.RAW -name '*.md' -delete" "git rm 0.RAW/1.NOTES/원본.md" "cp /tmp/x 2.llm_wiki/INDEX.md" \
-    "awk '{print > \"2.LLM_WIKI/index.md\"}' /tmp/x" "sed -n 's/a/b/w 2.LLM_WIKI/log.md' /tmp/x" "perl -e 'open(F,\">_templates/guide.md\")'" "echo x > .yw-wiki/last-sync.json"; do
+    "awk '{print > \"2.LLM_WIKI/index.md\"}' /tmp/x" "sed -n 's/a/b/w 2.LLM_WIKI/log.md' /tmp/x" "perl -e 'open(F,\">_templates/guide.md\")'" "echo x > .yw-wiki/last-sync.json" \
+    "python3 -c \"open('2.LLM_WIKI/index.md','w').write('x')\"" "echo \$(rm 0.RAW/1.NOTES/원본.md)" "echo \`cp /tmp/x 2.LLM_WIKI/log.md\`" \
+    "git commit -anm x" "git config core.hooksPath /dev/null" "echo x > .git/hooks/pre-commit" "cp /tmp/x $HOME/.local/bin/yw-wiki"; do
     hsh "$c" | grep -q deny || fail "$p 훅이 못 막음: $c"
   done
-  for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x"; do
+  for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x" "python3 -c \"print(open('2.LLM_WIKI/index.md').read()[:9])\"" "git config --get user.name"; do
     out=$(hsh "$c"); [ -z "$out" ] || fail "$p 훅이 막음: $c"
   done
   [ -f "$W/.codex/hooks.json" ] && grep -q "hook --tool codex" "$W/.codex/hooks.json" || fail "$p Codex 훅 설정 없음"

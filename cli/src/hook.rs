@@ -86,6 +86,9 @@ fn write_rule(root: &Path, rel: &str, subagent: bool) -> Option<String> {
     let lower = rel.to_lowercase();
     let rel = lower.as_str();
     let raw = format!("{}/", wiki::RAW.to_lowercase());
+    if rel.starts_with(".git/") || rel == ".git" {
+        return Some("git 내부(.git/)는 git 명령으로만 바꿉니다(설정 · 훅 파일을 직접 쓰지 않습니다)".into());
+    }
     if rel.starts_with(".yw-wiki/") || rel == ".yw-wiki" {
         return Some("하네스 상태(.yw-wiki/)는 CLI만 씁니다".into());
     }
@@ -150,6 +153,16 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
     if depth > 3 {
         return Some("셸 명령이 너무 깊게 감싸져 있어 판정할 수 없습니다. 감싸지 않고 실행합니다".into());
     }
+    // 명령 치환 · 프로세스 치환($( ) · 백틱 · <( ) · >( )) 안쪽도 같은 규칙으로
+    for pat in [r"\$\(([^()]*)\)", r"`([^`]*)`", r"[<>]\(([^()]*)\)"] {
+        for cap in fancy_regex::Regex::new(pat).ok()?.captures_iter(cmd).flatten() {
+            if let Some(inner) = cap.get(1) {
+                if let Some(why) = segment_rules(root, inner.as_str(), cwd, subagent, depth + 1) {
+                    return Some(why);
+                }
+            }
+        }
+    }
     // ; && || | 줄바꿈으로 조각을 나눈다(따옴표 안까지 나눠 더 많이 막는 쪽으로 어긋난다)
     let segs: Vec<&str> = fancy_regex::Regex::new(r"&&|\|\||[;|\n]").ok()?.split(cmd).filter_map(|x| x.ok()).collect();
     for seg in segs {
@@ -174,6 +187,31 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
         if argv0 == "eval" {
             if let Some(why) = segment_rules(root, &args.join(" "), cwd, subagent, depth + 1) {
                 return Some(why);
+            }
+        }
+        // 커밋 전 점검 끄기: commit -n(묶음 플래그 포함), git config로 hooksPath · alias 바꾸기
+        if argv0 == "git" {
+            let sub = args.iter().find(|a| !a.starts_with('-')).map(String::as_str).unwrap_or("");
+            if sub == "commit" && args.iter().any(|a| a.starts_with('-') && !a.starts_with("--") && a[1..].chars().take_while(|c| c.is_ascii_alphabetic()).any(|c| c == 'n') && !a.starts_with("-m") && !a.starts_with("-F")) {
+                return Some("커밋 전 점검 건너뛰기(commit -n)는 쓰지 않습니다".into());
+            }
+            if sub == "config" && args.iter().any(|a| { let l = a.to_lowercase(); l.contains("core.hookspath") || l.starts_with("alias.") }) {
+                return Some("git 설정으로 커밋 전 점검 · 명령 별칭을 바꾸지 않습니다".into());
+            }
+        }
+        // 인터프리터 인라인 코드(python -c · node -e …): 보호 경로와 쓰기 동작이 함께 보이면 막는다
+        if ["python", "python3", "node", "ruby", "osascript", "php", "deno", "bun", "perl"].iter().any(|p| argv0 == *p || argv0.starts_with("python3.")) {
+            let code = args.join(" ");
+            let writes = ["write", "unlink", "remove", "rename", "rmtree", "replace", "truncate", "system", "subprocess", "popen", "spawn", "exec", "copy", "move", "chmod", "symlink", "touch", "mkdir", "'w", "\"w", "'a", "\"a", "'x", ">"];
+            if writes.iter().any(|w| code.contains(w)) {
+                let tok = fancy_regex::Regex::new(r#"[^\s"'`<>|;(){}=,\[\]]+"#).ok()?;
+                for m in tok.find_iter(&code).flatten() {
+                    if let Some(rel) = rel_of(root, m.as_str(), cwd) {
+                        if let Some(why) = write_rule(root, &rel, subagent) {
+                            return Some(why);
+                        }
+                    }
+                }
             }
         }
         // awk · sed · perl은 프로그램 글 안에서 파일을 쓸 수 있다(print > "f", system(), sed w). 프로그램 안에 보호 경로가 보이면 막는다
@@ -209,7 +247,16 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
             if t.starts_with('-') && !is_redirect {
                 continue;
             }
-            let Some(rel) = rel_of(root, &t, cwd) else { continue };
+            let Some(rel) = rel_of(root, &t, cwd) else {
+                // 위키 밖: 실행 파일 덮기는 누구든, 서브에이전트는 어떤 쓰기도 막는다
+                let writes = is_redirect || !(READONLY.contains(&argv0.as_str()) && !in_place);
+                if writes {
+                    if let Some(why) = outside_rule(&t, cwd, subagent) {
+                        return Some(why);
+                    }
+                }
+                continue;
+            };
             let raw = rel.to_lowercase().starts_with(&format!("{}/", wiki::RAW.to_lowercase())) || rel.eq_ignore_ascii_case(wiki::RAW);
             let git_rm = argv0 == "git" && args.first().map(|g| g == "rm" || g == "mv").unwrap_or(false);
             if raw && (DELETERS.contains(&argv0.as_str()) || find_delete || git_rm) {
@@ -221,6 +268,20 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
                 return Some(why);
             }
         }
+    }
+    None
+}
+
+/// 위키 밖 쓰기 판정: yw-wiki 실행 파일은 누구든 막고, 서브에이전트는 /dev/null 말고 다 막는다
+fn outside_rule(p: &str, cwd: &Path, subagent: bool) -> Option<String> {
+    let path = if p.starts_with('~') { wiki::expand(p) } else if Path::new(p).is_absolute() { PathBuf::from(p) } else { cwd.join(p) };
+    let canon = |x: &Path| x.parent().and_then(|d| std::fs::canonicalize(d).ok()).map(|d| d.join(x.file_name().unwrap_or_default())).unwrap_or(x.to_path_buf());
+    let bin = canon(&wiki::home().join(".local").join("bin").join("yw-wiki"));
+    if canon(&path) == bin || std::env::current_exe().ok().map(|e| canon(&path) == canon(&e)).unwrap_or(false) {
+        return Some("yw-wiki 실행 파일은 install.sh · yw-wiki setting upgrade로만 바꿉니다".into());
+    }
+    if subagent && p != "/dev/null" {
+        return Some("서브에이전트는 위키 밖에 쓰지 않습니다. 결과는 1.WIKI_CHANGES/<batch>/scan/<원천 id>.json에만 씁니다".into());
     }
     None
 }
@@ -344,10 +405,12 @@ fn judge(root: &Path, c: &Call) {
                 targets.extend(patch_paths(p));
             }
             for t in targets {
-                if let Some(rel) = rel_of(root, &t, &cwd) {
-                    if let Some(why) = write_rule(root, &rel, sub) {
-                        return deny(c, &why);
-                    }
+                let why = match rel_of(root, &t, &cwd) {
+                    Some(rel) => write_rule(root, &rel, sub),
+                    None => outside_rule(&t, &cwd, sub),
+                };
+                if let Some(why) = why {
+                    return deny(c, &why);
                 }
             }
         }

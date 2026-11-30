@@ -58,8 +58,8 @@ for src in "$PERSONAL"; do
   git -C "$A" push -q origin main && git -C "$B" pull -q --rebase origin main
 
   # 1. 세션 시작 훅 (.claude/settings.json의 명령 그대로)
-  CMD=$(sed -n 's/^ *"command": "\(.*\)",$/\1/p' "$A/.claude/settings.json" | sed 's/\\"/"/g')
-  OUT=$(CLAUDE_PROJECT_DIR="$A" sh -c "$CMD")
+  CMD=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["hooks"]["SessionStart"][0]["hooks"][0]["command"])' "$A/.claude/settings.json")
+  OUT=$(CLAUDE_PROJECT_DIR="$A" sh -c "$CMD" </dev/null)
   echo "$OUT" | grep -q "main" || fail "$name 세션 훅: $OUT"
   ok "$name 세션 훅 — $OUT"
 
