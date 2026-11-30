@@ -214,21 +214,12 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
             continue;
         }
         if unknown_cwd {
-            // 기준 폴더를 모르면 상대 경로에 쓰는 명령은 판정할 수 없다: 막는다(읽기 · 절대 경로는 아래 규칙대로)
-            let readonly = READONLY.contains(&argv0.as_str()) || argv0 == "git" && args.first().map(|g| ["log", "show", "diff", "status", "blame", "ls-files", "grep"].contains(&g.as_str())).unwrap_or(false);
-            // 리디렉션 대상(>f 붙임꼴 또는 > 다음 낱말)이 상대 경로인가
-            let is_rel = |t: &str| !t.is_empty() && !t.starts_with('/') && !t.starts_with('~') && t != "/dev/null";
-            let redirect_rel = args.iter().enumerate().any(|(k, a)| {
-                let head = a.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
-                if !head.starts_with('>') {
-                    return false;
-                }
-                let t = head.trim_start_matches('>').trim_start_matches('|');
-                if t.is_empty() { args.get(k + 1).map(|n| is_rel(n)).unwrap_or(false) } else { is_rel(t) }
-            });
-            let rel_arg = args.iter().any(|a| !a.starts_with('-') && !a.starts_with('/') && !a.starts_with('~') && !a.contains('>'));
-            if redirect_rel || (!readonly && rel_arg) {
-                return Some("기준 폴더를 알 수 없는 cd(변수 · 명령 치환 · 글롭) 뒤에는 상대 경로에 쓰지 않습니다. 절대 경로를 쓰거나 cd를 글자 그대로 씁니다".into());
+            // 기준 폴더를 모르면 쓰기 여부를 인자로 가릴 수 없다: 읽기 전용 명령만 통과(sed · awk · perl · find · 셸 · eval은 쓸 수 있어 제외)
+            let read_only_here = READONLY.contains(&argv0.as_str()) && !["sed", "awk", "perl", "find", "xargs"].contains(&argv0.as_str())
+                || argv0 == "git" && args.first().map(|g| ["log", "show", "diff", "status", "blame", "ls-files", "grep"].contains(&g.as_str())).unwrap_or(false);
+            let redirect = args.iter().any(|a| a.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&').starts_with('>') && !a.ends_with("/dev/null"));
+            if !read_only_here || redirect {
+                return Some("기준 폴더를 알 수 없는 cd(변수 · 명령 치환 · 글롭) 뒤에는 읽기 명령만 씁니다. cd를 글자 그대로 쓰거나 절대 경로로 따로 실행합니다".into());
             }
         }
         for here in bases.clone() {
