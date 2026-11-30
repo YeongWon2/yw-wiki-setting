@@ -1,5 +1,6 @@
 ---
 title: "{{title}}"
+description: ""            # index에 그대로 실리는 핵심 한 줄
 type: guide
 guide_kind: principle   # principle(판단 기준 · 원칙) | convention(규칙 · 컨벤션 · 구조) | playbook(절차 · 방법 · 자동화)
 scope: [general]        # general | stack:<기술> | domain:<분야> | project:<이름>(그 프로젝트에서 해 온 방식) | area:<일 · 여행 · 생활 · 학습 …>(내 방식) | org:<회사>(그 회사에서 해 온 방식). area · org · project는 Evidence 필수
@@ -10,6 +11,8 @@ status: active          # active | superseded | archived (superseded면 supersed
 confidence: medium      # high | medium | low
 sources: []
 related: []
+answers: []                # 이 페이지가 답하는 질문(index의 질문으로 찾기)
+forms: []                  # 세부 유형(yw-wiki-update/references/forms.md)
 aliases: []
 tags: []
 created: {{date}}

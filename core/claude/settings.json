@@ -5,8 +5,77 @@
         "hooks": [
           {
             "type": "command",
-            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); \"$B\" version \"$CLAUDE_PROJECT_DIR\" --hook",
-            "timeout": 60
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" gate \"$CLAUDE_PROJECT_DIR\" --session || true",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|Write|Edit|MultiEdit|NotebookEdit|Read|Agent|Task|Skill)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool claude || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool claude || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool claude || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool claude || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool claude || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool claude || true",
+            "timeout": 15
           }
         ]
       }

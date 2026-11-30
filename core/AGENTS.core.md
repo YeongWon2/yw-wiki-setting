@@ -1,86 +1,40 @@
 # LLM 위키 공통 규칙
 
-이 위키는 Karpathy의 LLM 위키 패턴을 따른다. 사람은 원본을 넣고 질문하며, LLM이 위키 페이지를 쓰고 유지한다. 왜 이렇게 하는지는 세팅의 `docs/철학.md`에 있다.
+이 폴더가 위키 루트다. 경로·명령은 모두 여기 기준. 사람은 원본을 넣고 말로 요청하며, LLM이 위키 페이지를 쓰고 유지한다. 왜 이렇게 하는지는 세팅의 `docs/철학.md`.
 
-**사람이 읽는 글은 3초 읽기로 쓴다** (답 · 보고 · 검토 목록 · README). 첫 줄은 결론이나 요청, 항목은 앞 두 단어에 대상과 판단, 3초 층(첫 줄) → 30초 층(번호 목록 · 표) → 상세 층(근거 링크) 순서. 도구 용어 대신 결과로 말하고, 할 일이 없으면 없다고 한 줄로 쓴다. 위키 페이지는 AI가 읽는 글이라 이 규칙 대신 템플릿을 따른다.
-
-## 1. 3층 구조
-
-| 층 | 위치 | 누가 쓰나 |
+| 경로 | 무엇 | 바꾸는 법 |
 |---|---|---|
-| 원본 | `raw/` | 사람. LLM은 **읽기만** 한다. 고치거나 지우거나 옮기지 않는다 |
-| 위키 | `wiki/` | LLM. 아래 템플릿으로만 쓴다 |
-| 규칙 | `AGENTS.md` · `wiki.toml` · `_templates/` · `tools/` · `.claude/skills/` | 세팅 프로젝트(`yw-wiki-setting`). 위키에서 직접 고치지 않는다 (local 구간만 예외) |
+| `0.RAW/` | 사람이 쓰는 원본(`0.DAILY` 일지 · `1.NOTES` 메모 · `2.ASSETS` 이미지 · PDF) | **사람만 쓴다.** LLM은 읽기만 한다. 다시 열 수 없는 대화를 원본으로 남길 때만 새 파일을 만들고 그 뒤로 고치지 않는다 |
+| `1.WIKI_CHANGES/` | 변경 기록(질문 파일 `questions/`, 조사 묶음 `<batch>/`, 바뀜 장부 `seen.json`) | CLI와 에이전트가 쓴다. `questions/`만 Git에 올리고 나머지는 이 PC에만 |
+| `2.LLM_WIKI/` | 지식 저장소. 종류 폴더(profile "폴더")와 `index.md`(목차, `yw-wiki index`가 만든다) · `log.md`(작업 기록, `yw-wiki log`가 추가만) | 스킬로만. 템플릿(`_templates/`)으로 쓰고, 반영은 [실행 형식](.claude/skills/yw-wiki-review/references/workflow.md)대로 |
+| `AGENTS.md` · `_templates/` · `tools/` · `.claude/` | 규칙 · 템플릿 · 흐름 · 스킬 · 에이전트 · 훅 | 세팅 프로젝트(`yw-wiki-setting`) main → 릴리스 → `yw-wiki setting upgrade`. 위키에서 직접 고치지 않는다(AGENTS.md의 local 구간만 예외) |
+| `wiki.toml` | 위키 설정(이름 · 원천 · `[me]` 계정 · 식별 정보 막기) | 위키가 소유한다. 비밀번호 · 토큰은 넣지 않는다 |
+| `설명서.md` · `아키텍처.md` | 사람이 보는 폴더 구조 · 역할 안내, 하네스 구조 그림 | 세팅 프로젝트에서. 구조 · 훅 · 명령이 바뀌면 같이 고친다 |
 
-```text
-wiki/
-  index.md        모든 페이지 목록. 질문 때 가장 먼저 읽는다 (`yw-wiki index`가 만든다)
-  log.md          작업 기록. 추가만 한다 (`yw-wiki log`)
-  entities/       사람(people) · 조직(orgs) · 프로젝트(projects). 종류는 wiki.toml [entities]
-  concepts/       개념 · 방법 · 체크리스트
-  sources/        원본 하나당 요약 하나
-  synthesis/      여러 페이지를 묶은 분석 · 타임라인 · 비교
-  decisions/      결정 기록
-review/           사람 검토 대기열. 위키에 넣지 않은 충돌 · 미정 항목 하나 = 파일 하나 (review 템플릿)
-```
+**폴더 이름 규칙**: 규칙으로 정한 폴더(위 표, 종류 폴더, 원본 하위 폴더)는 `<번호>.<영문 대문자>`로 쓰고 단어는 `_`로 잇는다(예: `1.WIKI_CHANGES`, 하이픈 금지). 숨김 폴더 · `_templates/` · `tools/`는 예외다. 파일 이름은 한국어 제목 그대로, 링크는 `[[페이지 이름]]`, 같은 이름 페이지를 두 개 만들지 않는다.
 
-- 보관 폴더는 없다. 끝난 것은 `status: archived`로 두고 자리를 옮기지 않는다.
-- 파일 이름은 한국어 제목 그대로 쓴다. 링크는 `[[페이지 이름]]`이다. 같은 이름의 페이지를 두 개 만들지 않는다.
+## 원칙
 
-## 2. 페이지 쓰기
+- **사람이 하는 일은 넷뿐이다**: 동기화(`yw-wiki-sync`, "동기화해줘") · 업데이트(`yw-wiki-update`, "업데이트해줘": 등록 원천을 기간으로 대조) · 갱신(`yw-wiki-ingest`, "갱신해줘" · "넣어줘": 지정 자료) · 찾기(`yw-wiki-query`, "찾아줘"). 점검 · 정리(`yw-wiki-lint`)와 질문 반영(`yw-wiki-review`)은 사람이 부르지 않고 그 작업 끝 단계에서 돈다. 사람은 질문에 번호로 답만 한다.
+- **파이프라인 하네스**. 세션을 열면 세션 시작 훅이 버전을 확인해 CLI · 위키 · 세팅이 모두 최신이면 그대로 통과하고, 아니면 동기화를 백그라운드로 시작해 결과를 화면에 보여 준다. 위키 명령(search · registry · inventory · scan · review · fix · index)은 CLI gate가 "마지막 동기화가 성공했고 그 뒤 원격에 새 커밋이 없는지"를 먼저 보고, 아니면 종료 코드 6과 `NEXT=` 한 줄로 멈춘다: `sync`면 `yw-wiki sync` 뒤 다시, `wait`면 세션 시작 동기화가 끝날 때까지 기다렸다 다시, `report`면 사람에게 알리고 멈춘다. 서브에이전트는 `NEXT=`를 처리하지 않고 보고만 한다.
+- **도구 하네스**. 문서 규칙 중 기계가 판정할 수 있는 것은 Claude Code · Codex 모두 도구 호출 전에 `yw-wiki hook`이 같은 규칙으로 막는다(정본은 세팅의 `cli/src/hook.rs`). 막히면 `[하네스]`로 시작하는 이유가 오고, 그 이유대로 고쳐서 하며 다른 도구 · 셸 명령으로 돌아가지 않는다. 도구를 실행한 뒤에도 훅이 출력에서 CLI가 찍은 표식 줄(`NEXT=` · `ASK_NOW=` 등)을 찾아 그때 지킬 규칙을 바로 준다. 무엇을 막는지는 `아키텍처.md` "hook 규칙".
+- **걸러서 넣는다.** 들어온 것을 다 넣지 않는다. 근거 원본이 확인되는 원칙 · 규칙 · 확정 정의 · 결정 이유 · 절차 · 실측 결과만 넣고, 진행 상황 · 할 일 · 의견 · 대화 요약 · 원문 사본 · 근거 없는 내용 · 비밀값은 넣지 않는다([거르기](.claude/skills/yw-wiki-ingest/SKILL.md)). 걸러낸 항목은 사유와 함께 조사 기록에만 남긴다.
+- **바로 반영하고 충돌만 묻는다.** 초안 승인 단계는 없다. 같음 · 보강 · 범위 다름 · 내가 바꿈은 바로 쓰고, 중복은 알아서 합치며, 충돌 · 같은 이름 · 사실 확인만 `1.WIKI_CHANGES/questions/`에 남겨 그 작업 끝에 3개씩 묻는다([묻기](.claude/skills/yw-wiki-review/references/reading.md#묻기)). 판정은 profile "합치기 판정".
+- **누락 · 고아 페이지는 CLI가 고친다.** 목차 · 머리말 · 템플릿 제목 · 깨진 링크(후보 하나) · 고아 페이지 · Key facts 나누기는 `yw-wiki fix`가 반영 단계에서 고치고 log에 남긴다. 근거가 빠진 페이지는 반영하지 않는다([자동 정리](.claude/skills/yw-wiki-review/references/workflow.md#자동-정리)).
+- **모든 변경은 근거가 있어야 한다.** 원본 경로와 줄(0.RAW · 문서), 운영 브랜치 커밋 해시와 줄(코드), 세션 줄(AI 대화), 원본 URL(노트형 도구). 근거 없는 출처를 만들지 않는다. 상세는 [원천](.claude/skills/yw-wiki-update/references/sources.md).
+- **사실 · 결정 · 추정을 구분한다.** 사실은 Key facts에 한 줄씩 근거와 함께, 추정은 `[low confidence]`(페이지 전체면 `confidence: low`), 사람이 말한 결정은 5.DECISIONS에 `decision_status: accepted`, LLM이 추론한 결정은 `proposed` + `confidence: low`. 바뀐 결정은 지우지 않고 superseded로 잇는다. 원문은 통째로 옮기지 않는다(요약 + 짧은 인용 + 링크 + 확인 날짜).
+- **찾기 · 조사 · 판단은 전용 서브에이전트에 맡긴다**(`.claude/agents/`: source-searcher · connector-searcher · wiki-finder · wiki-analyst). 범용 에이전트로 대신하지 않고(띄우기가 실패하면 메인이 같은 절차로 직접 한다), 호출할 때 모델 · 추론 등급을 덮어쓰지 않는다. 원천은 원천마다 읽기 에이전트 하나를 두고 한 메시지에서 함께 띄우며(한 번에 6개까지), 결과는 근거 카드 · 결과 파일로만 받는다. 메인이 최상위 모델이면 판단 에이전트를 띄우지 않고 메인이 한다.
+- **사람에게 보내는 글은** [보고 템플릿](.claude/skills/yw-wiki-review/references/reading.md): 첫 줄에 결론 · 상태, 친절한 해요체, 바뀐 것마다 맥락(왜 · 전 → 후), 질문은 맨 끝. 위키 페이지는 AI가 읽는 글이라 이 규칙 대신 템플릿을 따른다.
+- **사람이 정하기 전에는 하지 않는 것**: 되돌릴 수 없는 것(페이지 삭제 · 히스토리 재작성 · force push · 메이저 세팅 업그레이드)과 밖으로 나가는 것(다른 위키 · 원본 도구에 쓰기)은 실행 전에 묻는다.
 
-1. 템플릿(`_templates/`)으로만 만든다. 템플릿의 `##` 제목과 순서를 지키고, 내용이 없는 칸도 지우지 않는다.
-2. 공통 frontmatter: `title` · `type` · `status`(active / superseded / archived) · `confidence`(high / medium / low) · `sources` · `related` · `aliases` · `tags` · `created` · `updated`. type별 추가 필드는 템플릿에 있다.
-3. 본문 순서: 제목 → 1~3문장 요약 → (source: Summary / synthesis: Analysis) → Key facts → (entity: Timeline · Open tasks) → Connections → Sources.
-4. `##` 제목은 영어로 고정하고 내용은 한국어로 쓴다.
+## git
 
-**사실 · 결정 · 추정을 구분한다.**
-
-- 사실: Key facts에 주장 하나당 한 줄, 끝에 근거(원본 경로 · URL · source 페이지). 근거 없는 출처를 만들지 않는다.
-- 추정: Claude의 요약 · 추론은 `[low confidence]`를 붙이고, 페이지 전체가 추정이면 `confidence: low`.
-- 결정: `decisions/`에 decision 템플릿으로. 사용자가 직접 말한 결정은 `decision_status: accepted`, Claude가 추론한 결정은 `proposed` + `confidence: low`로 쓰고 묻지 않는다.
-- 결정이 바뀌면 지우지 않는다. 이전 결정을 `decision_status: superseded` · `status: superseded` · `superseded_by: "[[새 결정]]"`로 두고 새 결정에서 링크한다.
-- 원문을 통째로 복사하지 않는다. 요약 + 짧은 인용("따옴표") + 링크 + 확인 날짜.
-- Key facts가 12개를 넘으면 페이지를 나눈다.
-- **충돌은 위키에 쓰지 않는다.** 새 원본이 기존 사실과 다르거나 원본끼리 다르면, 그 항목은 `wiki/`에 반영하지 않고 `review/`에 review 템플릿으로 남긴다(두 내용 · 각 근거 · 날짜 · 선택지). 한쪽을 임의로 고르지 않는다. 충돌이 아닌 부분은 그대로 반영한다.
-- `review/` 항목은 사람이 `yw-wiki-review`로 정해야만 위키에 들어간다. 사람과 대화 중이면 작업 끝에 바로 리뷰를 권한다. query는 `review/`를 근거로 쓰지 않는다.
-- 표와 mermaid는 내용을 담을 때만 쓴다. 장식(hero callout · 열 배치 · 이모지 제목 · 전용 CSS)은 쓰지 않는다.
-
-## 3. 작업 5가지 (스킬)
-
-| 작업 | 스킬 | 하는 일 |
-|---|---|---|
-| 동기화 | `yw-wiki-sync` | main으로 돌아와 원격 main · 세팅 최신으로 맞추고, 다른 브랜치(로컬 · 원격)를 지우고(합쳐지지 않은 것은 물은 뒤에만), 옮긴 위키 폴더에 Obsidian 볼트를 맞춘 뒤 반영 안 된 raw와 검토 대기를 알린다. 위키 내용은 쓰지 않는다 |
-| 업데이트 | `yw-wiki-update` | 원본을 읽고 source 요약 → 관련 entity · concept · decision 갱신 → 이웃 페이지의 Connections · 요약 갱신 → index · log |
-| 검토 | `yw-wiki-review` | `review/`의 항목을 사람에게 보여 주고 정한 것만 위키에 반영 |
-| 찾기 | `yw-wiki-query` | index → 관련 entity · synthesis → 세부 페이지 순으로 읽고 근거 링크로 답한다. 다시 쓸 만한 답은 synthesis로 저장 |
-| 점검 | `yw-wiki-lint` | `yw-wiki check` 실행. 기계적인 것은 고치고, 모순 · 낡은 주장 · 고아 페이지는 `review/`로 |
-
-**자동화는 CLI로:** 점검 · 목차 · 기록 · 흐름 · 최신 확인 · 세팅 반영은 모두 `yw-wiki` 명령(Rust CLI, 세팅의 `cli/`)이 한다. 스크립트를 따로 만들지 않고, 사람 · AI · 훅이 같은 명령을 돌린다.
-
-**흐름 하네스:** 업데이트 · 찾기 · 검토 · 점검은 `yw-wiki flow start <update|update-code|query|review|lint>`로 시작하고, 단계마다 `yw-wiki flow done --note "…"`로 검사를 통과해야 다음 단계로 간다. 단계와 검사는 `tools/flows/*.toml`에 있고, log · index · check · push까지 흐름이 챙긴다.
-
-규칙 문서(AGENTS.md · SKILL.md · 흐름 파일)는 하나당 200줄 이하로, 작은 단위로 나눠 쓴다. 길어지면 흐름 단계나 별도 스킬로 옮긴다.
-
-## 4. 사람이 개입하는 경우
-
-기본은 자동이다. 아래 세 경우만 사람에게 넘긴다. 셋 다 사람이 정하기 전에는 실행하거나 쓰지 않는다.
-
-| 경우 | 예 | 처리 |
-|---|---|---|
-| 충돌 | 새 원본이 기존 사실과 다름, 원본끼리 다름, 같은 이름 페이지 후보 둘 | `review/`에 남기고 사람이 `yw-wiki-review`로 정한 것만 반영한다 |
-| 되돌릴 수 없음 | 페이지 삭제, 히스토리 재작성, force push, 메이저 세팅 업그레이드 | 실행 전에 묻는다 |
-| 밖으로 나감 | 다른 위키에 쓰기, 원본 도구에 쓰기 | 실행 전에 묻는다 |
-
-## 5. git
-
-- **최신 확인:** 모든 스킬은 시작할 때 `yw-wiki version`을 돌린다. main 브랜치인지 · origin/main보다 뒤처지지 않았는지 · 세팅 최신 릴리스인지 · Obsidian 플러그인이 맞는지 보고, 받을 수 있으면 받는다. 세션을 시작할 때도 훅이 같은 확인을 한다. 경고(⚠)가 나오면 그것부터 사람에게 알린다.
-- 갱신: 모든 스킬은 시작할 때 `git pull --rebase`로 원격 main을 받고, 끝나면 커밋하고 push한다. 브랜치와 PR 없이 main에서 작업한다 (구조 변경 같은 큰 작업만 브랜치).
-- rebase 충돌이 나면 멈추고 충돌로 넘긴다. force push는 하지 않는다.
+- 모든 작업은 시작할 때 `yw-wiki sync`(또는 세션 시작 동기화)로 main · 원격 · 세팅 최신을 맞추고, 끝나면 커밋하고 push한다. 브랜치와 PR 없이 main에서 작업한다(구조 변경 같은 큰 작업만 세팅 프로젝트에서).
+- rebase 충돌이 나면 멈추고 충돌로 넘긴다. force push · reset --hard · stash는 하지 않는다(훅이 막는다).
 - 커밋 전에 `.githooks/pre-commit`이 `yw-wiki check`를 돌린다. 오류가 있으면 커밋하지 않는다.
 
-## 6. 하지 않는 것
+## 하지 않는 것
 
-- `raw/`를 고치거나 지우기.
+- `0.RAW/`를 고치거나 지우기.
 - 비밀번호 · 토큰 · 주민번호 · 계좌 · 개인 연락처를 어디에든 적기.
-- 템플릿 없이 페이지 만들기, 세팅 관리 파일(`_templates/` · `tools/` · `.claude/skills/` · AGENTS.md의 core · profile 구간)을 위키에서 직접 고치기. 바꿀 것은 세팅 프로젝트에 반영하고 `yw-wiki setting upgrade`로 내려받는다.
+- 템플릿 없이 페이지 만들기, 세팅 관리 파일을 위키에서 직접 고치기. 규칙 문서(AGENTS.md · SKILL.md · 흐름 파일)는 하나당 200줄 이하로, 한 규칙은 한 곳에.

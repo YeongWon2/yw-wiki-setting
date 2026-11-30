@@ -3,8 +3,8 @@
   "newLinkFormat": "shortest",
   "alwaysUpdateLinks": true,
   "newFileLocation": "folder",
-  "newFileFolderPath": "raw/notes",
-  "attachmentFolderPath": "raw/assets",
+  "newFileFolderPath": "0.RAW/1.NOTES",
+  "attachmentFolderPath": "0.RAW/2.ASSETS",
   "userIgnoreFilters": [
     "_templates/",
     "tools/"

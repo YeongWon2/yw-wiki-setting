@@ -812,15 +812,98 @@ fn cmd_upgrade(args: &[String]) -> i32 {
     rc
 }
 
-/// 실행 파일(yw-wiki)이 세팅 버전보다 낡았으면 세팅 사본의 cli/로 다시 빌드해 ~/.local/bin에 둔다.
-/// 다시 빌드한 실행 파일은 다음 명령부터 쓰인다. (메모)
+/// 이 OS · CPU의 릴리스 실행 파일 이름. 릴리스가 없는 조합이면 None
+fn asset_name() -> Option<&'static str> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => Some("yw-wiki-darwin-arm64"),
+        ("macos", "x86_64") => Some("yw-wiki-darwin-x86_64"),
+        ("linux", "x86_64") => Some("yw-wiki-linux-x86_64"),
+        _ => None,
+    }
+}
+
+/// 세팅 사본 origin에서 github `owner/repo`를 읽는다
+fn github_repo(sdir: &Path) -> Option<String> {
+    let url = wiki::out(&wiki::git(sdir, &["remote", "get-url", "origin"])).trim().to_string();
+    let rest = url.strip_prefix("https://github.com/").or_else(|| url.strip_prefix("git@github.com:"))?;
+    let repo = rest.trim_end_matches('/').trim_end_matches(".git");
+    let ok = repo.split('/').count() == 2 && repo.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c)) && !repo.contains("..");
+    ok.then(|| repo.to_string())
+}
+
+fn sha256(p: &Path) -> Option<String> {
+    for (cmd, args) in [("shasum", vec!["-a", "256"]), ("sha256sum", vec![])] {
+        if let Ok(o) = std::process::Command::new(cmd).args(&args).arg(p).output() {
+            if o.status.success() {
+                return wiki::out(&o).split_whitespace().next().map(String::from);
+            }
+        }
+    }
+    None
+}
+
+fn fetch(url: &str, to: &Path) -> Result<(), String> {
+    let o = std::process::Command::new("curl").args(["-fsSL", "--max-time", "120", "-o"]).arg(to).arg(url).output().map_err(|_| "curl 없음".to_string())?;
+    if o.status.success() {
+        Ok(())
+    } else {
+        Err(format!("받기 실패({url})"))
+    }
+}
+
+/// 릴리스 v<sver>의 실행 파일과 SHA256SUMS를 받아 해시가 맞을 때만 ~/.local/bin/yw-wiki로 바꾼다.
+/// 받는 곳은 YW_RELEASE_BASE(시험용, 예: file:///경로)가 있으면 그것, 없으면 github 릴리스.
+fn release_binary(sdir: &Path, sver: &str) -> Result<(), String> {
+    let asset = asset_name().ok_or("이 OS · CPU용 릴리스 파일이 없음")?;
+    let base = match std::env::var("YW_RELEASE_BASE") {
+        Ok(b) => b.trim_end_matches('/').to_string(),
+        Err(_) => format!("https://github.com/{}/releases/download/v{sver}", github_repo(sdir).ok_or("세팅 origin이 github가 아님")?),
+    };
+    let bin_dir = wiki::home().join(".local").join("bin");
+    std::fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
+    let tmp = bin_dir.join(".yw-wiki.download");
+    let sums = bin_dir.join(".yw-wiki.SHA256SUMS");
+    let cleanup = || {
+        let _ = std::fs::remove_file(&tmp);
+        let _ = std::fs::remove_file(&sums);
+    };
+    let r = (|| {
+        fetch(&format!("{base}/SHA256SUMS"), &sums)?;
+        fetch(&format!("{base}/{asset}"), &tmp)?;
+        let want = wiki::read(&sums).lines().find_map(|l| {
+            let mut it = l.split_whitespace();
+            let (h, n) = (it.next()?, it.next()?);
+            (n.trim_start_matches('*') == asset).then(|| h.to_lowercase())
+        });
+        let want = want.ok_or("SHA256SUMS에 이 파일이 없음")?;
+        let got = sha256(&tmp).ok_or("해시 도구(shasum · sha256sum) 없음")?;
+        if got != want {
+            return Err("SHA-256이 맞지 않아 버림".to_string());
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, bin_dir.join("yw-wiki")).map_err(|e| e.to_string())
+    })();
+    cleanup();
+    r
+}
+
+/// 실행 파일(yw-wiki)이 세팅 버전보다 낡았으면 릴리스 실행 파일을 받아(SHA-256 확인) ~/.local/bin에 두고,
+/// 받지 못하면 세팅 사본의 cli/로 직접 빌드한다. 바뀐 실행 파일은 다음 명령부터 쓰인다. (메모)
 fn ensure_binary(sdir: &Path, sver: &str) -> Option<String> {
     if sver.is_empty() || vt(crate::VERSION) >= vt(sver) || std::env::var_os("YW_NO_BUILD").is_some() {
         return None;
     }
+    let why = match release_binary(sdir, sver) {
+        Ok(()) => return Some(format!("실행 파일 yw-wiki v{} → v{sver} (릴리스 받음)", crate::VERSION)),
+        Err(e) => e,
+    };
     let manifest = sdir.join("cli").join("Cargo.toml");
     if !manifest.exists() {
-        return Some(format!("실행 파일 v{} — 세팅 사본에 cli/가 없어 다시 빌드 못 함", crate::VERSION));
+        return Some(format!("⚠ 실행 파일 v{} — 릴리스를 못 받았고({why}) 세팅 사본에 cli/가 없어 빌드도 못 함", crate::VERSION));
     }
     let root = wiki::home().join(".local");
     let o = std::process::Command::new("cargo")
@@ -831,7 +914,7 @@ fn ensure_binary(sdir: &Path, sver: &str) -> Option<String> {
         .env("CARGO_TARGET_DIR", wiki::home().join(".cache").join("yw-wiki").join("target"))
         .output();
     match o {
-        Ok(o) if o.status.success() => Some(format!("실행 파일 yw-wiki v{} → v{sver}", crate::VERSION)),
+        Ok(o) if o.status.success() => Some(format!("실행 파일 yw-wiki v{} → v{sver} (릴리스 못 받아 직접 빌드: {why})", crate::VERSION)),
         Ok(o) => Some(format!("⚠ 실행 파일 다시 빌드 실패: {}", wiki::err(&o).lines().last().unwrap_or(""))),
         Err(_) => Some("⚠ cargo 없음 — brew install rust 뒤 sh <세팅>/install.sh".into()),
     }

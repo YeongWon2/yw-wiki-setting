@@ -64,43 +64,43 @@ for src in "$PERSONAL"; do
   ok "$name 세션 훅 — $OUT"
 
   # 2. 업데이트: 새 원본 → source 페이지 → index · log → 커밋(훅이 점검)
-  RAW=raw/notes
+  RAW=0.RAW/1.NOTES
   mkdir -p "$A/$RAW"
   printf -- '---\ntype: note\ndate: %s\n---\n\n# e2e 시험 메모\n\n시험 사실: 시나리오 시험이 돈다.\n' "$YW_TODAY" > "$A/$RAW/$YW_TODAY e2e 시험.md"
   sed -e "s/{{title}}/e2e 시험/g" -e "s/{{date}}/$YW_TODAY/g" -e 's/^source_kind:.*/source_kind: doc/' \
       -e "s#^sources: \[\]#sources: [\"$RAW/$YW_TODAY e2e 시험.md\"]#" -e 's/^related: \[\]/related: ["[[황영원]]"]/' \
-      "$A/_templates/source.md" > "$A/wiki/sources/e2e 시험.md"
+      "$A/_templates/source.md" > "$A/2.LLM_WIKI/3.SOURCES/e2e 시험.md"
   "$BIN" index "$A" >/dev/null
   "$BIN" log "$A" update "e2e 시험" "source 1" >/dev/null
   git -C "$A" add -A
   git -C "$A" commit -qm "e2e: 업데이트" || fail "$name 업데이트 커밋이 점검 훅에 막힘"
-  grep -q "\[\[e2e 시험\]\]" "$A/wiki/index.md" || fail "$name index에 새 source 없음"
+  grep -q "\[\[e2e 시험\]\]" "$A/2.LLM_WIKI/index.md" || fail "$name index에 새 source 없음"
   ok "$name 업데이트 → source · index · log · 커밋 훅"
 
-  # 3. 충돌은 위키에 못 쓴다 → review/로 → 리뷰로 정하고 반영 → 항목 지움
-  printf '\n## Contradictions\n\n- 다른 내용\n' >> "$A/wiki/sources/e2e 시험.md"
+  # 3. 충돌은 위키에 못 쓴다 → 1.WIKI_CHANGES/questions/로 → 리뷰로 정하고 반영 → 항목 지움
+  printf '\n## Contradictions\n\n- 다른 내용\n' >> "$A/2.LLM_WIKI/3.SOURCES/e2e 시험.md"
   git -C "$A" add -A
   git -C "$A" commit -qm "e2e: 충돌을 위키에" 2>/dev/null && fail "$name 위키 안 충돌 칸이 커밋됨"
   git -C "$A" reset -q --hard HEAD
   sed -e "s/{{title}}/e2e 충돌/g" -e "s/{{date}}/$YW_TODAY/g" -e 's/^review_kind:.*/review_kind: conflict/' \
-      -e 's/^page:.*/page: "[[e2e 시험]]"/' -e 's/^found_by:.*/found_by: update/' "$A/_templates/review.md" > "$A/review/$YW_TODAY e2e 충돌.md"
+      -e 's/^page:.*/page: "[[e2e 시험]]"/' -e 's/^found_by:.*/found_by: update/' "$A/_templates/review.md" > "$A/1.WIKI_CHANGES/questions/$YW_TODAY e2e 충돌.md"
   git -C "$A" add -A && git -C "$A" commit -qm "e2e: review 항목" || fail "$name review 항목 커밋 실패"
-  "$BIN" check "$A" | grep -q "검토 대기" || fail "$name review 대기 경고 없음"
-  sed -i.bak 's/^- 시험 사실.*//' "$A/wiki/sources/e2e 시험.md" && rm "$A/wiki/sources/e2e 시험.md.bak"
-  git -C "$A" rm -q "review/$YW_TODAY e2e 충돌.md"
+  "$BIN" check "$A" | grep -q "질문 답 대기" || fail "$name 질문 대기 경고 없음"
+  sed -i.bak 's/^- 시험 사실.*//' "$A/2.LLM_WIKI/3.SOURCES/e2e 시험.md" && rm "$A/2.LLM_WIKI/3.SOURCES/e2e 시험.md.bak"
+  git -C "$A" rm -q "1.WIKI_CHANGES/questions/$YW_TODAY e2e 충돌.md"
   "$BIN" log "$A" review "e2e 충돌" "정함 1" >/dev/null
   git -C "$A" add -A && git -C "$A" commit -qm "e2e: 리뷰 반영" || fail "$name 리뷰 반영 커밋 실패"
-  ok "$name 충돌 → review/ → 리뷰 반영"
+  ok "$name 충돌 → 1.WIKI_CHANGES/questions/ → 리뷰 반영"
 
   # 4. lint: 깨진 링크 · 낡은 index는 커밋을 막는다
-  printf '\n- [[없는 페이지]]\n' >> "$A/wiki/sources/e2e 시험.md"
+  printf '\n- [[없는 페이지]]\n' >> "$A/2.LLM_WIKI/3.SOURCES/e2e 시험.md"
   git -C "$A" add -A
   git -C "$A" commit -qm "e2e: 깨진 링크" 2>/dev/null && fail "$name 깨진 링크가 커밋됨"
   git -C "$A" reset -q --hard HEAD
   ok "$name lint가 깨진 링크를 막음"
 
   # 5. Obsidian처럼 PATH가 짧은 곳에서 커밋 (Obsidian Git이 하는 커밋)
-  printf -- '---\ntype: note\n---\n\n# 짧은 PATH 메모\n' > "$A/raw/짧은 PATH.md" 2>/dev/null || { mkdir -p "$A/raw"; printf -- '# 짧은 PATH 메모\n' > "$A/raw/짧은 PATH.md"; }
+  printf -- '---\ntype: note\n---\n\n# 짧은 PATH 메모\n' > "$A/0.RAW/짧은 PATH.md" 2>/dev/null || { mkdir -p "$A/raw"; printf -- '# 짧은 PATH 메모\n' > "$A/0.RAW/짧은 PATH.md"; }
   git -C "$A" add -A
   env -i HOME="$HOME" PATH=/usr/bin:/bin git -C "$A" -c user.name=obs -c user.email=o@example.invalid commit -qm "obsidian: 메모" \
     || fail "$name 짧은 PATH에서 커밋 실패 (훅이 yw-wiki를 못 찾음)"
@@ -113,7 +113,7 @@ for src in "$PERSONAL"; do
   # 6. 다른 기기(B): 원격이 앞서 있으면 yw-wiki version이 받는다
   "$BIN" version "$B" --force > "$TMP/v" || true
   grep -q "origin/main에서 .*개 받음" "$TMP/v" || { cat "$TMP/v"; fail "$name 다른 기기에서 원격 앞선 것을 받지 않음"; }
-  [ -f "$B/wiki/sources/e2e 시험.md" ] || fail "$name 받은 뒤 파일 없음"
+  [ -f "$B/2.LLM_WIKI/3.SOURCES/e2e 시험.md" ] || fail "$name 받은 뒤 파일 없음"
   ok "$name 다른 기기 자동 받기 — $(cat "$TMP/v")"
 
   # 7. main이 아니면 경고

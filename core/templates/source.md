@@ -1,13 +1,16 @@
 ---
 title: "{{title}}"
+description: ""            # index에 그대로 실리는 핵심 한 줄
 type: source
 source_kind:            # meeting | doc | web | jira | slack | notion | lecture | github
-source_url:             # 원본 URL. raw/에 있으면 sources에 경로
+source_url:             # 원본 URL. 0.RAW/에 있으면 sources에 경로
 checked: {{date}}       # 원본을 마지막으로 확인한 날짜
 status: active          # active | superseded | archived
 confidence: high
 sources: []
 related: []
+answers: []                # 이 페이지가 답하는 질문(index의 질문으로 찾기)
+forms: []                  # 세부 유형(yw-wiki-update/references/forms.md)
 aliases: []
 tags: []
 created: {{date}}

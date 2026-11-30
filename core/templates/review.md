@@ -1,15 +1,16 @@
 ---
 type: review
-review_kind:            # conflict | stale | orphan | duplicate | raw-change
-status: pending         # pending | resolved
+review_kind:            # conflict | duplicate-name | ask | guide-check
+status: pending         # pending | deferred | decided
 page:                   # "[[대상 페이지]]" (새 페이지 후보면 비움)
-found_by:               # update | lint
+found_by:               # update | ingest | lint | query
 created: {{date}}
+updated: {{date}}
 ---
 
 # {{title}}
 
-<!-- review/ 검토 항목. 위키(wiki/)에 넣지 않은 것 하나 = 파일 하나. 사람이 정하면 yw-wiki-review가 반영하고 이 파일을 지운다 -->
+<!-- 1.WIKI_CHANGES/questions/ 질문 하나 = 파일 하나. 위키(2.LLM_WIKI)에 넣지 않은 것만. 사람이 답하면 yw-wiki review decide · apply가 반영하고 이 파일을 지운다(보류는 deferred로 남김) -->
 
 ## Question
 
@@ -25,9 +26,13 @@ created: {{date}}
 
 ## Options
 
-<!-- - 선택지: 그러면 위키가 어떻게 바뀌나 -->
+<!-- ① · ② 선택지마다: 그러면 위키가 어떻게 바뀌나. 충돌이면 합친 모양 초안 -->
 - 
+
+## Recommendation
+
+<!-- 추천(정함 · 보류 · 버림 중 하나, 충돌이면 ① · ②)과 이유 한 줄 -->
 
 ## Decision
 
-<!-- 사람이 정한 것과 그 말 원문. review 스킬이 채운다 -->
+<!-- 사람이 정한 것과 그 말 원문 · 날짜. yw-wiki review decide가 채운다 -->

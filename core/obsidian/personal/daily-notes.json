@@ -1,5 +1,5 @@
 {
-  "folder": "raw/daily",
+  "folder": "0.RAW/0.DAILY",
   "format": "YYYY-MM-DD",
   "template": "_templates/daily"
 }

@@ -24,3 +24,6 @@ raw = ["daily", "notes", "assets"]
 terms = []                      # 회사 · 조직 · 저장소 · 제품 · 고객 이름처럼 식별하는 말만. 일반 도메인 · 기술 말은 넣지 않는다
 patterns = ['[a-z0-9-]+\.atlassian\.net', 'slack\.com/archives']   # 정규식. 내부 도구 링크
 allow = ["index", "log"]
+
+[fix]                           # yw-wiki fix가 고아 페이지를 이을 입구
+# general_entry = "<원칙 지도 이름>"   # scope: general guide를 이을 synthesis 이름. 없으면 이 경우는 건너뛴다

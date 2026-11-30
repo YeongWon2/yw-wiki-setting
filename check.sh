@@ -30,8 +30,10 @@ for p in personal; do
   "$BIN" new --setting "$SETTING" --profile "$p" --dest "$W" >/dev/null || fail "$p 생성 직후 점검 오류"
   ls "$W"/tools/*.py >/dev/null 2>&1 && fail "$p tools/에 Python 도구가 남음"
   "$BIN" index "$W" --check >/dev/null || fail "$p index 최신 아님"
-  [ -d "$W/wiki/guides" ] && grep -q "^# 내 방식 지도" "$W/wiki/synthesis/내 방식 지도.md" || fail "$p 시드(guides 폴더 · 내 방식 지도) 없음"
+  [ -d "$W/2.LLM_WIKI/2.GUIDES" ] && grep -q "^# 내 방식 지도" "$W/2.LLM_WIKI/4.SYNTHESIS/내 방식 지도.md" || fail "$p 시드(guides 폴더 · 내 방식 지도) 없음"
   [ "$(cat "$W/CLAUDE.md")" = "@AGENTS.md" ] || fail "$p CLAUDE.md"
+  grep -q "^# 설명서" "$W/설명서.md" && grep -q "^## 5. hook 규칙" "$W/아키텍처.md" || fail "$p 설명서 · 아키텍처 없음"
+  grep -q "설명서.md" "$W/.wiki-setting.toml" || fail "$p 설명서가 관리 파일 목록에 없음"
   grep -q "profile:start $p" "$W/AGENTS.md" || fail "$p AGENTS.md profile 구간"
   grep -rq '{{wiki_name}}' "$W/.claude/skills" && fail "$p 스킬 이름 치환 안 됨"
   [ "$(git -C "$W" config core.hooksPath)" = ".githooks" ] || fail "$p 훅 연결"
@@ -42,22 +44,22 @@ for p in personal; do
   done
   git -C "$W" check-ignore -q .obsidian/plugins/obsidian-git/data.json && fail "$p 플러그인 설정 data.json까지 무시함"
   [ -f "$W/.obsidian/graph.json" ] && [ -f "$W/.obsidian/plugins/obsidian-git/data.json" ] || fail "$p Obsidian 기본값 안 깔림"
-  # 위키 루트에서 작업 이름이 같은 이름 폴더(review/)와 겹쳐도 log는 wiki/log.md에 쓴다
+  # 위키 루트에서 작업 이름이 같은 이름 폴더(1.WIKI_CHANGES/questions/)와 겹쳐도 log는 2.LLM_WIKI/log.md에 쓴다
   (cd "$W" && "$BIN" log review "폴더 이름 작업" "정함 0" >/dev/null) || fail "$p log가 작업 이름 review를 경로로 읽음"
-  grep -q "review | 폴더 이름 작업" "$W/wiki/log.md" || fail "$p log review 기록 없음"
+  grep -q "review | 폴더 이름 작업" "$W/2.LLM_WIKI/log.md" || fail "$p log review 기록 없음"
   "$BIN" version "$W" --hook | grep -q "main" || fail "$p version (main 확인)"
 
   # 템플릿으로 만든 페이지 하나와 그걸 가리키는 페이지 하나가 통과해야 한다
   sed -e 's/{{title}}/시험 페이지/g' -e 's/{{date}}/2026-10-28/g' -e 's/^entity_kind:.*/entity_kind: org/' \
-    "$W/_templates/entity.md" > "$W/wiki/entities/orgs/시험 페이지.md"
+    "$W/_templates/entity.md" > "$W/2.LLM_WIKI/1.ENTITIES/1.ORGS/시험 페이지.md"
   sed -e 's/{{title}}/시험 개념/g' -e 's/{{date}}/2026-10-28/g' -e 's/^related: \[\]/related: ["[[시험 페이지]]"]/' \
-    "$W/_templates/concept.md" > "$W/wiki/concepts/시험 개념.md"
-  printf '%s\n' '- [[시험 개념]] — 시험' >> "$W/wiki/entities/orgs/시험 페이지.md"
+    "$W/_templates/concept.md" > "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md"
+  printf '%s\n' '- [[시험 개념]] — 시험' >> "$W/2.LLM_WIKI/1.ENTITIES/1.ORGS/시험 페이지.md"
   "$BIN" index "$W" >/dev/null
   "$BIN" check "$W" >/dev/null || { "$BIN" check "$W"; fail "$p 템플릿 페이지가 점검을 통과하지 못함"; }
 
   # guide 하네스: 템플릿 원칙은 통과, 규칙을 어긴 판은 오류 · 경고
-  G="$W/wiki/guides/시험 원칙.md"
+  G="$W/2.LLM_WIKI/2.GUIDES/시험 원칙.md"
   EV='- 2026-10-28 · 개인 프로젝트 · 통했다 — [[시험 개념]]'
   EV2='- 2026-10-28 · 학교 과제 · 통했다 — [[시험 개념]]'
   guide() { sed -e 's/{{title}}/시험 원칙/g' -e 's/{{date}}/2026-10-28/g' -e 's/^related: \[\]/related: ["[[시험 개념]]"]/' \
@@ -93,41 +95,46 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   expect err "confirm 기록이 없다" "log 없는 owner_checked를 못 막음"
   "$BIN" log "$W" confirm "시험 원칙" "맞다" >/dev/null; expect ok "" "confirm 뒤 owner_checked가 통과하지 못함"
   guide -e 's#^- $#- https://x.atlassian.net/browse/A-1#'; expect err "두지 않는 말" "[guard] patterns(내부 링크)를 못 잡음"
-  guide; cp "$G" "$W/wiki/guides/시험원칙.md"; sed -i.bak 's/^title: .*/title: "시험원칙"/' "$W/wiki/guides/시험원칙.md"
+  guide; cp "$G" "$W/2.LLM_WIKI/2.GUIDES/시험원칙.md"; sed -i.bak 's/^title: .*/title: "시험원칙"/' "$W/2.LLM_WIKI/2.GUIDES/시험원칙.md"
   "$BIN" index "$W" >/dev/null; expect warn "중복 후보" "이름이 거의 같은 페이지를 못 잡음"
   set -e
-  rm -f "$W/wiki/guides/시험원칙.md" "$W/wiki/guides/시험원칙.md.bak"; "$BIN" index "$W" >/dev/null
+  rm -f "$W/2.LLM_WIKI/2.GUIDES/시험원칙.md" "$W/2.LLM_WIKI/2.GUIDES/시험원칙.md.bak"; "$BIN" index "$W" >/dev/null
 
   # 없는 파일 · 로컬 절대 경로 마크다운 링크는 오류
-  printf '\n- [없음](../../raw/없는%%20파일.md)\n' >> "$W/wiki/concepts/시험 개념.md"
+  printf '\n- [없음](../../0.RAW/없는%%20파일.md)\n' >> "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md"
   "$BIN" check "$W" | grep -q "없는 파일 링크" || fail "$p 없는 파일 링크를 못 잡음"
-  sed -i.bak '/없는%20파일.md/d' "$W/wiki/concepts/시험 개념.md"; printf '\n- [로컬](/Users/someone/a.md)\n' >> "$W/wiki/concepts/시험 개념.md"
+  sed -i.bak '/없는%20파일.md/d' "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md"; printf '\n- [로컬](/Users/someone/a.md)\n' >> "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md"
   "$BIN" check "$W" | grep -q "로컬 절대 경로" || fail "$p 로컬 절대 경로 링크를 못 잡음"
-  sed -i.bak '/someone/d' "$W/wiki/concepts/시험 개념.md"; rm -f "$W/wiki/concepts/시험 개념.md.bak"
+  sed -i.bak '/someone/d' "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md"; rm -f "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md.bak"
 
   # 잘못된 페이지는 오류여야 한다
-  printf -- '---\ntitle: 틀림\ntype: entity\n---\n\n# 틀림\n\n[[없는 문서]]\n' > "$W/wiki/concepts/틀림.md"
+  printf -- '---\ntitle: 틀림\ntype: entity\n---\n\n# 틀림\n\n[[없는 문서]]\n' > "$W/2.LLM_WIKI/0.CONCEPTS/틀림.md"
   "$BIN" index "$W" >/dev/null
   "$BIN" check "$W" >/dev/null && fail "$p 잘못된 페이지를 못 잡음"
-  rm "$W/wiki/concepts/틀림.md"; "$BIN" index "$W" >/dev/null
+  rm "$W/2.LLM_WIKI/0.CONCEPTS/틀림.md"; "$BIN" index "$W" >/dev/null
 
-  # 충돌 칸은 위키에 두면 오류, review/ 항목은 통과(경고)
-  printf '\n## Contradictions\n' >> "$W/wiki/concepts/시험 개념.md"
+  # 충돌 칸은 위키에 두면 오류, 1.WIKI_CHANGES/questions/ 항목은 통과(경고)
+  printf '\n## Contradictions\n' >> "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md"
   "$BIN" check "$W" >/dev/null && fail "$p 위키 안의 충돌 칸을 못 잡음"
-  sed -i.bak '/^## Contradictions$/d' "$W/wiki/concepts/시험 개념.md" && rm "$W/wiki/concepts/시험 개념.md.bak"
+  sed -i.bak '/^## Contradictions$/d' "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md" && rm "$W/2.LLM_WIKI/0.CONCEPTS/시험 개념.md.bak"
   sed -e 's/{{title}}/시험 검토/g' -e 's/{{date}}/2026-10-28/g' -e 's/^review_kind:.*/review_kind: conflict/' \
-    "$W/_templates/review.md" > "$W/review/2026-10-28 시험 검토.md"
+    "$W/_templates/review.md" > "$W/1.WIKI_CHANGES/questions/2026-10-28 시험 검토.md"
   "$BIN" check "$W" > "$TMP/out" || { cat "$TMP/out"; fail "$p review 항목이 점검을 통과하지 못함"; }
-  grep -q "검토 대기 1개" "$TMP/out" || fail "$p review 대기 경고 없음"
-  [ "$(ls "$W/.claude/skills" | wc -l | tr -d ' ')" = 5 ] && [ -f "$W/.claude/skills/yw-wiki-sync/SKILL.md" ] || fail "$p 스킬 5개 아님"
+  grep -q "질문 답 대기 1개" "$TMP/out" || fail "$p 질문 대기 경고 없음"
+  [ "$(ls "$W/.claude/skills" | wc -l | tr -d ' ')" = 6 ] || fail "$p 스킬 6개 아님"
+  for s in sync update ingest query review lint; do [ -f "$W/.claude/skills/yw-wiki-$s/SKILL.md" ] || fail "$p 스킬 없음: yw-wiki-$s"; done
+  for r in yw-wiki-review/references/reading.md yw-wiki-review/references/workflow.md yw-wiki-update/references/forms.md yw-wiki-update/references/sources.md yw-wiki-update/references/inventory.md yw-wiki-query/references/help.md; do
+    [ -f "$W/.claude/skills/$r" ] || fail "$p 스킬 참고 문서 없음: $r"
+  done
+  [ "$(ls "$W/.claude/agents" | wc -l | tr -d ' ')" = 4 ] || fail "$p 전용 에이전트 4개 아님"
 
   # 규칙 문서는 하나당 200줄 이하
-  for f in "$W/AGENTS.md" "$W"/.claude/skills/*/SKILL.md "$W"/tools/flows/*.toml; do
+  for f in "$W/AGENTS.md" "$W"/.claude/skills/*/SKILL.md "$W"/.claude/skills/*/references/*.md "$W"/.claude/agents/*.md "$W"/tools/flows/*.toml; do
     [ "$(wc -l < "$f")" -le 200 ] || fail "$p 규칙 문서 200줄 넘음: $f"
   done
   # 흐름 하네스: 검사를 통과해야 다음 단계로, optional만 건너뛴다
   flow() { "$BIN" flow "$W" "$@" > "$TMP/flow" 2>&1; }
-  [ "$(ls "$W/tools/flows" | wc -l | tr -d ' ')" = 5 ] || fail "$p 흐름 5개 아님"
+  [ "$(ls "$W/tools/flows" | wc -l | tr -d ' ')" = 6 ] || fail "$p 흐름 6개 아님"
   flow next && fail "$p 시작 전 next가 통과"
   flow start lint && flow done || { cat "$TMP/flow"; fail "$p 흐름 start 단계"; }
   flow done && fail "$p note 없이 다음 단계로 감"
@@ -151,7 +158,7 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   "$BIN" upgrade "$W" --setting "$SETTING" >/dev/null
   grep -q "# 망가뜨림" "$W/tools/flows/lint.toml" && fail "$p upgrade가 관리 파일을 되돌리지 않음"
   grep -q "로컬 규칙 하나" "$W/AGENTS.md" || fail "$p upgrade가 local 구간을 지움"
-  grep -q "upgrade |" "$W/wiki/log.md" || fail "$p upgrade 기록 없음"
+  grep -q "upgrade |" "$W/2.LLM_WIKI/log.md" || fail "$p upgrade 기록 없음"
   "$BIN" check "$W" >/dev/null || fail "$p upgrade 뒤 점검 오류"
 
   # 옛 .gitignore에 규칙이 빠지고 무시 대상이 git에 올라가 있어도 upgrade가 맞춘다
@@ -162,12 +169,105 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   [ -f "$W/.obsidian/graph.json" ] || fail "$p upgrade가 graph.json 파일까지 지움"
 
   # raw 삭제는 커밋 점검에서 오류
-  echo "원본" > "$W/raw/assets/a.md"
+  echo "원본" > "$W/0.RAW/2.ASSETS/a.md"
   git -C "$W" add -A >/dev/null && git -C "$W" -c core.hooksPath=/dev/null commit -qm init
-  git -C "$W" rm -q "$W/raw/assets/a.md"
+  git -C "$W" rm -q "$W/0.RAW/2.ASSETS/a.md"
   (cd "$W" && "$BIN" check >/dev/null) && fail "$p raw 삭제를 못 잡음"
+  git -C "$W" reset -q HEAD -- "0.RAW/2.ASSETS/a.md" && git -C "$W" checkout -q -- "0.RAW/2.ASSETS/a.md"
+
+  # ── 파이프라인 하네스: gate는 sync 기록 전 NEXT=sync(종료 코드 6), sync 뒤 통과 ──
+  rm -f "$W/.yw-wiki/last-sync.json"
+  rc=0; "$BIN" gate "$W" > "$TMP/g" || rc=$?
+  [ $rc = 6 ] && grep -q "^NEXT=sync$" "$TMP/g" || { cat "$TMP/g"; fail "$p gate가 기록 없을 때 NEXT=sync(6)로 멈추지 않음"; }
+  rc=0; "$BIN" search "$W" 시험 > "$TMP/g" || rc=$?; [ $rc = 6 ] || fail "$p 위키 명령(search)이 gate를 지나지 않음"
+  git -C "$W" add -A >/dev/null; git -C "$W" -c core.hooksPath=/dev/null commit -qm sync-before >/dev/null || true
+  "$BIN" sync "$W" > "$TMP/g" || { cat "$TMP/g"; fail "$p sync 실패"; }
+  "$BIN" gate "$W" | grep -q "^통과$" || fail "$p sync 뒤 gate 통과 못 함"
+  echo "x" > "$W/더러움.md"; rc=0; "$BIN" sync "$W" > "$TMP/g" || rc=$?; rm -f "$W/더러움.md"
+  [ $rc = 3 ] && grep -q "^NEXT=report$" "$TMP/g" || fail "$p 고친 파일이 있는데 sync가 멈추지 않음"
+  "$BIN" sync "$W" >/dev/null || fail "$p sync 재실행"
+  "$BIN" gate "$W" --session | grep -q '"hookEventName":"SessionStart"' || fail "$p gate --session 훅 JSON 아님"
+
+  # ── 검색 · 근거 대조 ──
+  "$BIN" search "$W" 시험 개념 | grep -q "0.CONCEPTS/시험 개념.md:" || fail "$p search가 절 범위를 못 냄"
+  "$BIN" registry "$W" >/dev/null || fail "$p registry 오탐"
+  "$BIN" registry "$W" --page "시험 개념" | grep -q "시험 페이지" || fail "$p registry --page가 기대는 페이지를 못 찾음"
+
+  # ── 자동 정리: 머리말 · 템플릿 제목 · 깨진 링크(대소문자) · 고아 ──
+  printf -- '---\ntitle: "고아 시험"\ntype: concept\nrelated: ["[[시험 페이지]]"]\n---\n\n# 고아 시험\n\n요약.\n\n## Key facts\n\n- [[시험 개념]]과 [[시험페이지]]\n' > "$W/2.LLM_WIKI/0.CONCEPTS/고아 시험.md"
+  "$BIN" check "$W" >/dev/null && fail "$p 망가진 페이지를 점검이 못 잡음"
+  "$BIN" fix "$W" > "$TMP/g"
+  grep -q "머리말 채움" "$TMP/g" && grep -q "템플릿 제목 넣음" "$TMP/g" && grep -q "깨진 링크" "$TMP/g" && grep -q "고아" "$TMP/g" || { cat "$TMP/g"; fail "$p fix가 고칠 것을 다 고치지 않음"; }
+  "$BIN" check "$W" > "$TMP/g" || { cat "$TMP/g"; fail "$p fix 뒤에도 점검 오류"; }
+  grep -q "\[\[시험페이지\]\]" "$W/2.LLM_WIKI/log.md" && fail "$p fix 기록이 log.md에 깨진 링크를 남김"
+
+  # ── 질문: status(ASK_NOW) · decide(원문 필수) · apply ──
+  sed -e 's/{{title}}/저장 주기 충돌/g' -e 's/{{date}}/2026-10-28/g' -e 's/^review_kind:.*/review_kind: conflict/' \
+    "$W/_templates/review.md" > "$W/1.WIKI_CHANGES/questions/저장 주기 충돌.md"
+  "$BIN" review "$W" status | grep -q "^ASK_NOW=" || fail "$p review status가 ASK_NOW를 안 냄"
+  "$BIN" review "$W" decide "저장 주기 충돌" --decision decided --quote "" >/dev/null && fail "$p 원문 없이 decide가 통과"
+  "$BIN" review "$W" apply "저장 주기 충돌" >/dev/null && fail "$p 정하기 전 apply가 통과"
+  "$BIN" review "$W" decide "저장 주기 충돌" --decision decided --quote "1 ①로 해" >/dev/null || fail "$p decide 실패"
+  grep -q '1 ①로 해' "$W/1.WIKI_CHANGES/questions/저장 주기 충돌.md" || fail "$p decide가 원문을 안 남김"
+  "$BIN" review "$W" apply "저장 주기 충돌" >/dev/null && [ ! -f "$W/1.WIKI_CHANGES/questions/저장 주기 충돌.md" ] || fail "$p apply가 질문을 안 닫음"
+
+  # ── 조사: select · list · estimate · precheck(틀린 결과 거부) · merge · inventory(usage 없으면 미완료) ──
+  B=2026-10-28-check
+  { "$BIN" scan "$W" list $B || true; } | grep -q "^NEXT=report" || fail "$p 원천을 고르기 전 list가 멈추지 않음"
+  "$BIN" scan "$W" select $B --sources raw >/dev/null && "$BIN" scan "$W" list $B --since 2000-01-01 >/dev/null && "$BIN" scan "$W" estimate $B | grep -q "예상" || fail "$p scan select · list · estimate"
+  printf '{"items":[{"id":"x","reference":"/Users/a/b.md","status":"reviewed","classification":"new","comparison":"c"}]}' > "$W/1.WIKI_CHANGES/$B/scan/raw.json"
+  "$BIN" scan "$W" precheck $B >/dev/null && fail "$p precheck가 로컬 절대 경로 · 빠진 항목을 못 잡음"
+  python3 -c "import json,sys;s=json.load(open(sys.argv[1]));json.dump({'items':[{'id':r['id'],'reference':r['reference'],'status':'reviewed','classification':'same','comparison':'같음'} for r in s['read']]},open(sys.argv[2],'w'))" \
+    "$W/1.WIKI_CHANGES/$B/scan/raw.seen.json" "$W/1.WIKI_CHANGES/$B/scan/raw.json"
+  "$BIN" scan "$W" precheck $B >/dev/null || fail "$p precheck가 맞는 결과를 거부"
+  "$BIN" scan "$W" merge $B >/dev/null
+  rc=0; "$BIN" inventory "$W" "1.WIKI_CHANGES/$B/inventory.json" --require-complete >/dev/null || rc=$?; [ $rc = 2 ] || fail "$p usage 없는데 inventory가 완료"
+  "$BIN" scan "$W" usage $B --step read --secs 1 >/dev/null
+  "$BIN" inventory "$W" "1.WIKI_CHANGES/$B/inventory.json" --require-complete >/dev/null || fail "$p inventory 완료 판정"
+
+  # ── 도구 하네스: 막을 것은 deny, 통과할 것은 조용히 ──
+  hk() { printf '%s' "$1" | (cd "$W" && "$BIN" hook --tool "${2:-claude}"); }
+  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Edit\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"file_path\":\"$W/0.RAW/2.ASSETS/a.md\"}}" | grep -q deny || fail "$p 훅이 원본 고치기를 못 막음"
+  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"git reset --hard\"}}" | grep -q deny || fail "$p 훅이 reset --hard를 못 막음"
+  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Agent\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"subagent_type\":\"general-purpose\"}}" | grep -q deny || fail "$p 훅이 범용 에이전트를 못 막음"
+  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"apply_patch\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"*** Update File: 2.LLM_WIKI/index.md\"}}" codex | grep -q deny || fail "$p 훅이 Codex 목차 쓰기를 못 막음"
+  out=$(hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Agent\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"subagent_type\":\"wiki-finder\"}}")
+  [ -z "$out" ] || { echo "$out"; fail "$p 훅이 전용 에이전트를 막음"; }
+  hk "{\"hook_event_name\":\"PostToolUseFailure\",\"tool_name\":\"Bash\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"yw-wiki search x\"},\"error\":\"NEXT=sync\"}" | grep -q "yw-wiki sync" || fail "$p 훅이 NEXT= 표식 규칙을 안 줌"
+  # 셸 우회: 보호 경로에 쓰는 여러 꼴은 막고, 읽기 · 새 메모 · CLI는 통과
+  hsh() { python3 -c 'import json,sys;print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[1],"session_id":"t","tool_input":{"command":sys.argv[2]}}))' "$W" "$1" | (cd "$W" && "$BIN" hook --tool claude); }
+  mkdir -p "$W/0.RAW/1.NOTES" && echo x > "$W/0.RAW/1.NOTES/원본.md"
+  for c in "cp /tmp/x 2.LLM_WIKI/index.md" "sed -i '' s/a/b/ 2.LLM_WIKI/log.md" "echo x | tee -a 2.LLM_WIKI/log.md" "ls 2> AGENTS.md" \
+    "sh -c 'rm 0.RAW/1.NOTES/원본.md'" "find 0.RAW -name '*.md' -delete" "git rm 0.RAW/1.NOTES/원본.md" "cp /tmp/x 2.llm_wiki/INDEX.md" \
+    "awk '{print > \"2.LLM_WIKI/index.md\"}' /tmp/x" "sed -n 's/a/b/w 2.LLM_WIKI/log.md' /tmp/x" "perl -e 'open(F,\">_templates/guide.md\")'" "echo x > .yw-wiki/last-sync.json"; do
+    hsh "$c" | grep -q deny || fail "$p 훅이 못 막음: $c"
+  done
+  for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x"; do
+    out=$(hsh "$c"); [ -z "$out" ] || fail "$p 훅이 막음: $c"
+  done
+  [ -f "$W/.codex/hooks.json" ] && grep -q "hook --tool codex" "$W/.codex/hooks.json" || fail "$p Codex 훅 설정 없음"
+  git -C "$W" check-ignore -q "1.WIKI_CHANGES/$B/inventory.json" || fail "$p 조사 묶음이 git에 올라감"
+  git -C "$W" check-ignore -q "1.WIKI_CHANGES/questions/x.md" && fail "$p 질문 폴더까지 git에서 빠짐"
+  # 뒤의 전역 시험이 reset --hard 하므로 이 시험이 만든 페이지를 커밋해 둔다
+  git -C "$W" add -A >/dev/null; git -C "$W" -c core.hooksPath=/dev/null commit -qm checks >/dev/null || true
   echo "통과: $p"
 done
+
+# ── upgrade가 옛 배치(raw/ · wiki/ · review/)를 번호 폴더로 옮기고 경로 표기를 고친다 ──
+O="$TMP/old"
+"$BIN" new --setting "$SETTING" --profile personal --dest "$O" >/dev/null 2>&1
+mv "$O/0.RAW/1.NOTES" "$O/0.RAW/notes" && mv "$O/0.RAW" "$O/raw" && mkdir -p "$O/review"
+mv "$O/2.LLM_WIKI/4.SYNTHESIS" "$O/2.LLM_WIKI/synthesis" && mv "$O/2.LLM_WIKI/1.ENTITIES" "$O/2.LLM_WIKI/entities" && mv "$O/2.LLM_WIKI/entities/0.PEOPLE" "$O/2.LLM_WIKI/entities/people" && mv "$O/2.LLM_WIKI" "$O/wiki"
+echo "원본" > "$O/raw/notes/메모.md"
+printf -- '---\ntype: review\nreview_kind: stale\nstatus: pending\npage:\nfound_by: lint\ncreated: 2026-10-28\nupdated: 2026-10-28\n---\n\n# 낡음\n\n## Question\n\n낡았나\n' > "$O/review/낡음.md"
+sed -i.bak 's#^sources: \[\]#sources: ["raw/notes/메모.md"]#' "$O/wiki/synthesis/내 방식 지도.md" && rm "$O/wiki/synthesis/내 방식 지도.md.bak"
+"$BIN" upgrade "$O" --setting "$SETTING" --yes > "$TMP/up" || { cat "$TMP/up"; fail "옛 배치 upgrade 실패"; }
+[ -d "$O/0.RAW/1.NOTES" ] && [ -d "$O/2.LLM_WIKI/4.SYNTHESIS" ] && [ -d "$O/2.LLM_WIKI/1.ENTITIES/0.PEOPLE" ] && [ ! -e "$O/wiki" ] && [ ! -e "$O/raw" ] && [ ! -e "$O/review" ] || fail "upgrade가 옛 폴더를 옮기지 않음"
+grep -q "review_kind: ask" "$O/1.WIKI_CHANGES/questions/낡음.md" || fail "upgrade가 옛 질문 종류를 바꾸지 않음"
+grep -q '0.RAW/1.NOTES/메모.md' "$O/2.LLM_WIKI/4.SYNTHESIS/내 방식 지도.md" || fail "upgrade가 경로 표기를 안 고침"
+[ "$(cat "$O/0.RAW/1.NOTES/메모.md")" = "원본" ] || fail "upgrade가 원본을 바꿈"
+"$BIN" check "$O" > "$TMP/up" || { cat "$TMP/up"; fail "옛 배치 upgrade 뒤 점검 오류"; }
+echo "통과: 옛 배치 이동"
 # 전역: 길잡이 스킬 설치 · 볼트 등록 · doctor (임시 HOME)
 WS="$SETTING/global/wiki-vault/bin/wiki-setting"
 "$BIN" setting install --from "$SETTING" >/dev/null || fail "install"
@@ -194,9 +294,9 @@ YW_OBSIDIAN_RUNNING=1 "$BIN" setting doctor --fix >/dev/null 2>&1 || true  # 켜
 grep -q "$P0" "$OJ" || fail "Obsidian이 켜져 있는데 obsidian.json을 고침"
 YW_OBSIDIAN_RUNNING=0 "$BIN" setting doctor --fix > "$TMP/doctor" 2>&1 || true  # 결과는 obsidian.json으로 본다
 grep -q "renamed-personal" "$OJ" || { cat "$TMP/doctor"; fail "옮긴 위키를 Obsidian 볼트가 따라가지 않음"; }
-sed -i.bak 's#"raw/assets"#"첨부"#' "$P1/.obsidian/app.json" && rm "$P1/.obsidian/app.json.bak"
-YW_OBSIDIAN_RUNNING=0 "$BIN" setting obsidian --fix | grep -q "attachmentFolderPath 첨부 → raw/assets" || fail "없는 폴더 설정을 세팅 값으로 안 고침"
-grep -q '"raw/assets"' "$P1/.obsidian/app.json" || fail "app.json 고침이 안 남음"
+sed -i.bak 's#"0.RAW/2.ASSETS"#"첨부"#' "$P1/.obsidian/app.json" && rm "$P1/.obsidian/app.json.bak"
+YW_OBSIDIAN_RUNNING=0 "$BIN" setting obsidian --fix | grep -q "attachmentFolderPath 첨부 → 0.RAW/2.ASSETS" || fail "없는 폴더 설정을 세팅 값으로 안 고침"
+grep -q '"0.RAW/2.ASSETS"' "$P1/.obsidian/app.json" || fail "app.json 고침이 안 남음"
 YW_OBSIDIAN_RUNNING=1 "$BIN" setting obsidian --fix --prune >/dev/null && fail "Obsidian이 켜져 있는데 지웠다고 함"
 grep -q '"bbbb"' "$OJ" || fail "Obsidian이 켜져 있는데 obsidian.json을 고침"
 YW_OBSIDIAN_RUNNING=1 "$BIN" setting obsidian --fix --prune --restart > "$TMP/obs" || { cat "$TMP/obs"; fail "--restart 실패"; }

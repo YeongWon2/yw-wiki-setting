@@ -1,11 +1,11 @@
 ---
 name: yw-wiki-lint
-description: "[{{wiki_name}}] 위키를 점검하고 고친다(lint). yw-wiki check로 frontmatter · 템플릿 · 링크 · 날짜 · raw 불변 · index를 보고, 기계적인 것은 바로 고치며, 모순 · 낡은 주장은 review/에 남긴다. \"{{wiki_name}} 점검해줘\", \"위키 lint\", \"위키 정리해줘\" 요청에 쓴다."
+description: "[{{wiki_name}}] 내부 단계: 위키 점검·자동 정리(lint · fix). 사람이 부르는 작업이 아니라 update·ingest·sync의 마지막 단계에서 돈다. yw-wiki fix로 누락·고아 페이지·목차·머리말·깨진 링크를 고치고 yw-wiki check로 오류 0을 확인하며, 판단이 필요한 것(충돌·같은 이름)만 질문으로 남긴다. 사람이 \"점검해줘\"라고 직접 말하면 그때도 쓴다."
 ---
 
 # yw-wiki-lint — 점검 ({{wiki_name}})
 
-`yw-wiki check`로 보고, 기계적인 것은 묻지 않고 고치며, 판단할 것은 `review/`에 남긴다. `maturity` · `owner_checked`는 lint가 올리거나 내리지 않는다.
+`yw-wiki check`로 보고, 기계적인 것은 묻지 않고 고치며, 판단할 것은 `1.WIKI_CHANGES/questions/`에 남긴다. `maturity` · `owner_checked`는 lint가 올리거나 내리지 않는다.
 
 ## 흐름 (하네스)
 

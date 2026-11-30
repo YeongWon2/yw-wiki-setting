@@ -7,20 +7,20 @@ use std::path::{Path, PathBuf};
 pub const HELP: &str = "yw-wiki check [위키 경로]   점검 (오류가 있으면 종료 코드 1)
 
 오류(종료 코드 1)
-- wiki/ 페이지에 frontmatter가 없거나 공통 필드가 빠졌다, type · status · confidence · entity_kind · decision_status 값이 틀렸다
+- 2.LLM_WIKI/ 페이지에 frontmatter가 없거나 공통 필드가 빠졌다, type · status · confidence · entity_kind · decision_status 값이 틀렸다
 - type과 폴더가 맞지 않는다, 템플릿(_templates/<type>.md)의 ## 제목이 빠졌거나 순서가 다르다
 - 날짜(created · updated · date · checked)가 YYYY-MM-DD가 아니거나, updated가 created보다 이르거나, 오늘보다 뒤다
 - 템플릿 자리표시({{date}} · {{title}})가 남아 있다, 코드 블록(```)이 닫히지 않았다, 노션식 서식이 남아 있다
 - 없는 문서로 가는 [[링크]], 없는 파일로 가는 마크다운 링크, 로컬 절대 경로 링크(/Users/… · ~/…)
-- 충돌 내용이 위키에 있다 (## Contradictions 칸, wiki/conflicts.md) — 충돌은 review/에 둔다
-- review/ 항목의 frontmatter가 틀렸다, raw/ 파일을 지우거나 옮겼다 (커밋에 올린 변경 기준), index.md가 최신이 아니다
+- 충돌 내용이 위키에 있다 (## Contradictions 칸, 2.LLM_WIKI/conflicts.md) — 충돌은 1.WIKI_CHANGES/questions/에 둔다
+- 1.WIKI_CHANGES/questions/ 질문의 frontmatter가 틀렸다, 0.RAW/ 파일을 지우거나 옮겼다 (커밋에 올린 변경 기준), index.md가 최신이 아니다
 - [guard] terms · patterns가 [guard] allow 밖의 파일에 있다
 - guide: guide_kind · scope · maturity · owner_checked 값, Rules 번호 목록, Evidence 줄 형식, tested · proven 조건,
   방식 guide의 Evidence · How it was done, 근거, superseded_by, owner_checked_on과 그날 log의 confirm 기록
 경고
-- raw/ 파일을 고쳤다, 같은 이름의 페이지 · 고아 페이지 · 이름이 거의 같은 페이지 · 별칭이 다른 페이지 이름과 같음
+- 0.RAW/ 파일을 고쳤다, 같은 이름의 페이지 · 고아 페이지 · 이름이 거의 같은 페이지 · 별칭이 다른 페이지 이름과 같음
 - Key facts 12개 초과, 진행 중인 project · course를 30일 넘게 고치지 않음, source 확인 30일 넘음, proposed 결정 14일 넘음
-- review/ 검토 대기 · 14일 넘은 대기, seed guide 90일, 확인하지 않은 guide 수
+- 1.WIKI_CHANGES/questions/ 답 대기 · 14일 넘은 대기, seed guide 90일, 확인하지 않은 guide 수
 오늘 날짜는 YW_TODAY(YYYY-MM-DD)로 바꿔 볼 수 있다.";
 
 const REQUIRED: &[&str] = &["title", "type", "status", "confidence", "sources", "related", "created", "updated"];
@@ -33,7 +33,7 @@ const MAX_FACTS: usize = 12;
 const STALE_DAYS: i64 = 30;
 const PROPOSAL_DAYS: i64 = 14;
 const REVIEW_DAYS: i64 = 14;
-const REVIEW_KINDS: &[&str] = &["conflict", "duplicate", "orphan", "raw-change", "stale"];
+const REVIEW_KINDS: &[&str] = &["conflict", "duplicate-name", "ask", "guide-check"];
 const GUIDE_KINDS: &[&str] = &["convention", "playbook", "principle"];
 const MATURITY: &[&str] = &["proven", "seed", "tested"];
 const SEED_DAYS: i64 = 90;
@@ -211,9 +211,9 @@ fn norm(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
 }
 
-/// 커밋에 올린 raw/ 변경: [(상태, 경로)]. git이 아니면 빈 목록.
+/// 커밋에 올린 0.RAW/ 변경: [(상태, 경로)]. git이 아니면 빈 목록.
 fn staged_raw_changes(root: &Path) -> Vec<(char, String)> {
-    let o = wiki::git(root, &["-c", "core.quotepath=false", "diff", "--cached", "--name-status", "-M", "--", "raw/"]);
+    let o = wiki::git(root, &["-c", "core.quotepath=false", "diff", "--cached", "--name-status", "-M", "--", &format!("{}/", wiki::RAW)]);
     if !o.status.success() {
         return vec![];
     }
@@ -263,7 +263,7 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
     }
 
     let mut incoming: HashSet<String> = HashSet::new();
-    let log_text = wiki::read(&root.join("wiki").join("log.md"));
+    let log_text = wiki::read(&wiki::log_path(root));
     let mut unchecked = 0;
     let mut stems: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
     let mut stem_order: Vec<String> = vec![];
@@ -271,7 +271,7 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
     let mut alias_order: Vec<String> = vec![];
 
     let md_link = regex!(r#"(?<!!)\[[^\]]*\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)"#);
-    // 링크는 wiki/ · raw/ · 루트 문서 모두에서 본다
+    // 링크는 2.LLM_WIKI/ · 0.RAW/ · 1.WIKI_CHANGES/ · 루트 문서 모두에서 본다
     for (path, rel) in &files {
         if !wiki::is_md(path) {
             continue;
@@ -287,7 +287,8 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
             }
             if !targets.contains(&name) {
                 o.errors.push(format!("{r}: 없는 문서 링크 [[{name}]]"));
-            } else if name != stem && first != "review" {
+            } else if name != stem && first != wiki::CHANGES && !(first == wiki::WIKI && wiki::SPECIAL.contains(&wiki::name(path).as_str())) {
+                // 목차 · 기록이 거는 링크는 들어오는 링크로 세지 않는다(모든 페이지가 목차에 있으므로)
                 incoming.insert(name);
             }
         }
@@ -306,8 +307,8 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
         if text.matches("```").count() % 2 == 1 {
             o.errors.push(format!("{r}: 닫히지 않은 코드 블록"));
         }
-        if regex!(r"(?m)^## Contradictions\s*$").is_match(&text).unwrap_or(false) && first == "wiki" {
-            o.errors.push(format!("{r}: 충돌 칸(## Contradictions)이 있음 — 충돌은 review/에 둔다"));
+        if regex!(r"(?m)^## Contradictions\s*$").is_match(&text).unwrap_or(false) && first == wiki::WIKI {
+            o.errors.push(format!("{r}: 충돌 칸(## Contradictions)이 있음 — 충돌은 1.WIKI_CHANGES/questions/에 둔다"));
         }
         if regex!(r"(?m)\[!hero\]|\[!cols\]|yw-wide|^## 🔗 참조").is_match(&text).unwrap_or(false) {
             o.errors.push(format!("{r}: 노션식 서식이 남아 있음 ([!hero] · [!cols] · yw-wide · 🔗 참조)"));
@@ -339,7 +340,7 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
         if !kind.is_empty() && !types.contains(kind.as_str()) {
             o.errors.push(format!("{r}: type '{kind}'은 이 위키({profile})에 없는 종류"));
         } else if !kind.is_empty() && Some(top.as_str()) != wiki::type_dir(&kind) {
-            o.errors.push(format!("{r}: type {kind}은 wiki/{}/에 둔다", wiki::type_dir(&kind).unwrap_or("?")));
+            o.errors.push(format!("{r}: type {kind}은 {}/{}/에 둔다", wiki::WIKI, wiki::type_dir(&kind).unwrap_or("?")));
         }
         let status = mget(&meta, "status");
         if !status.is_empty() && !STATUSES.contains(&status.as_str()) {
@@ -449,14 +450,14 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
             o.warnings.push(format!("{r}: Key facts {facts}개 — {MAX_FACTS}개를 넘으면 나눈다"));
         }
         if !incoming.contains(&stem) {
-            o.warnings.push(format!("{r}: 들어오는 링크가 없는 고아 페이지"));
+            o.warnings.push(format!("{r}: 들어오는 링크가 없는 고아 페이지 — yw-wiki fix가 입구에 잇는다"));
         }
     }
 
     for key in &name_order {
         let md: Vec<String> = names[key]
             .iter()
-            .filter(|r| wiki::is_md(r) && ["wiki", "raw"].contains(&wiki::rel_parts(r)[0].as_str()))
+            .filter(|r| wiki::is_md(r) && [wiki::WIKI, wiki::RAW].contains(&wiki::rel_parts(r)[0].as_str()))
             .map(|r| rel_s(r))
             .collect();
         if md.len() > 1 {
@@ -485,9 +486,9 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
 
     for (status, rel) in staged_raw_changes(root) {
         if status == 'D' || status == 'R' {
-            o.errors.push(format!("{rel}: raw/ 파일을 지우거나 옮김 — raw는 고치지 않는다"));
+            o.errors.push(format!("{rel}: 0.RAW/ 파일을 지우거나 옮김 — 원본은 고치지 않는다"));
         } else if status == 'M' {
-            o.warnings.push(format!("{rel}: raw/ 파일을 고침 — 사람이 고친 것이 아니면 되돌린다"));
+            o.warnings.push(format!("{rel}: 0.RAW/ 파일을 고침 — 사람이 고친 것이 아니면 되돌린다"));
         }
     }
 
@@ -515,24 +516,24 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
     }
 
     let mut pending = 0;
-    let mut reviews: Vec<PathBuf> = std::fs::read_dir(root.join("review"))
+    let mut reviews: Vec<PathBuf> = std::fs::read_dir(root.join(wiki::QUESTIONS))
         .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| wiki::is_md(p) && p.is_file()).collect())
         .unwrap_or_default();
     reviews.sort();
     for path in reviews {
-        let r = format!("review/{}", wiki::name(&path));
+        let r = format!("{}/{}", wiki::QUESTIONS, wiki::name(&path));
         let text = wiki::read(&path);
         let meta = wiki::frontmatter(&text).0.unwrap_or_default();
         if mget(&meta, "type") != "review" {
-            o.errors.push(format!("{r}: review/에는 review 템플릿 문서만 둔다"));
+            o.errors.push(format!("{r}: 질문 폴더에는 review 템플릿 문서만 둔다"));
             continue;
         }
         if !REVIEW_KINDS.contains(&mget(&meta, "review_kind").as_str()) {
             o.errors.push(format!("{r}: review_kind는 {} 중 하나", plist(REVIEW_KINDS)));
         }
         let st = mget(&meta, "status");
-        if st != "pending" && st != "resolved" {
-            o.errors.push(format!("{r}: status는 pending · resolved 중 하나"));
+        if !["pending", "deferred", "decided"].contains(&st.as_str()) {
+            o.errors.push(format!("{r}: status는 pending · deferred · decided 중 하나"));
         }
         if placeholder.is_match(&wiki::strip_code(&text)).unwrap_or(false) {
             o.errors.push(format!("{r}: 템플릿 자리표시가 남아 있음"));
@@ -547,14 +548,14 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
         }
     }
     if pending > 0 {
-        o.warnings.push(format!("review/ 검토 대기 {pending}개 — yw-wiki-review로 정한다"));
+        o.warnings.push(format!("질문 답 대기 {pending}개 — yw-wiki review status"));
     }
-    if root.join("wiki").join("conflicts.md").exists() {
-        o.errors.push("wiki/conflicts.md가 있음 — 충돌은 review/에 항목 하나씩 둔다".into());
+    if wiki::wiki_dir(root).join("conflicts.md").exists() {
+        o.errors.push("2.LLM_WIKI/conflicts.md가 있음 — 충돌은 1.WIKI_CHANGES/questions/에 질문 하나씩 둔다".into());
     }
-    let index_path = root.join("wiki").join("index.md");
+    let index_path = wiki::index_path(root);
     if !index_path.exists() || wiki::read(&index_path) != crate::index::render(root) {
-        o.errors.push("wiki/index.md가 최신이 아님 — yw-wiki index".into());
+        o.errors.push("2.LLM_WIKI/index.md가 최신이 아님 — yw-wiki index".into());
     }
 
     let mut lines: Vec<String> = o.errors.iter().map(|l| format!("오류  {l}")).collect();

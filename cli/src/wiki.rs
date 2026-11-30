@@ -5,16 +5,73 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const SKIP_DIRS: &[&str] = &[".git", ".obsidian", ".trash", ".claude", ".githooks", ".yw-wiki", "tools", "_templates"];
-/// wiki/ 안에서 템플릿을 따르지 않는 생성 · 기록 파일
+/// 2.LLM_WIKI 안에서 템플릿을 따르지 않는 생성 · 기록 파일
 pub const SPECIAL: &[&str] = &["index.md", "log.md"];
-/// type → 폴더 (wiki/ 기준)
+
+// 폴더 배치. 규칙으로 정한 폴더는 `<번호>.<영문 대문자>`(단어는 `_`). 이름은 여기 한 곳에만 둔다.
+/// 사람이 쓰는 원본
+pub const RAW: &str = "0.RAW";
+/// 변경 기록(질문 · 조사 묶음 · 바뀜 장부)
+pub const CHANGES: &str = "1.WIKI_CHANGES";
+/// 답을 기다리는 질문(review 템플릿 문서 하나 = 질문 하나)
+pub const QUESTIONS: &str = "1.WIKI_CHANGES/questions";
+/// 지식 저장소
+pub const WIKI: &str = "2.LLM_WIKI";
+/// type → 종류 폴더 (2.LLM_WIKI 기준). 번호가 곧 index 구획 순서다.
 pub const TYPE_DIRS: &[(&str, &str)] = &[
-    ("entity", "entities"), ("concept", "concepts"), ("source", "sources"), ("synthesis", "synthesis"),
-    ("decision", "decisions"), ("achievement", "career"), ("guide", "guides"),
+    ("concept", "0.CONCEPTS"), ("entity", "1.ENTITIES"), ("guide", "2.GUIDES"), ("source", "3.SOURCES"),
+    ("synthesis", "4.SYNTHESIS"), ("decision", "5.DECISIONS"), ("achievement", "6.CAREER"),
+];
+/// 옛 배치(v3 이하) → 새 배치. upgrade가 폴더를 옮기고 본문의 경로 표기를 고칠 때 쓴다.
+pub const OLD_TYPE_DIRS: &[(&str, &str)] = &[
+    ("concepts", "0.CONCEPTS"), ("entities", "1.ENTITIES"), ("guides", "2.GUIDES"), ("sources", "3.SOURCES"),
+    ("synthesis", "4.SYNTHESIS"), ("decisions", "5.DECISIONS"), ("career", "6.CAREER"),
 ];
 
 pub fn type_dir(kind: &str) -> Option<&'static str> {
     TYPE_DIRS.iter().find(|(k, _)| *k == kind).map(|(_, d)| *d)
+}
+
+/// 설정에서 온 폴더 이름이 경로 한 덩어리(영문 · 숫자 · `-` · `_`)인가. `..` · 구분자 · 빈 이름은 거부한다
+pub fn safe_segment(n: &str) -> bool {
+    !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// 설정의 이름 목록(entities kinds · folders raw)을 순서대로 `<번호>.<대문자>` 폴더 이름으로. 안전하지 않은 이름은 뺀다
+pub fn numbered(names: &[String]) -> Vec<(String, String)> {
+    names
+        .iter()
+        .filter(|n| safe_segment(n))
+        .enumerate()
+        .map(|(i, n)| (n.clone(), format!("{i}.{}", n.to_uppercase().replace('-', "_"))))
+        .collect()
+}
+
+/// 바로가기가 아닌 진짜 파일인가(쓰기 전에 본다: 바로가기를 따라 위키 밖을 고치지 않게)
+pub fn is_plain_file(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).map(|m| m.file_type().is_file()).unwrap_or(false)
+}
+
+/// entity_kind(people · orgs · projects …) → 1.ENTITIES 아래 폴더 이름
+pub fn entity_dirs(root: &Path) -> Vec<(String, String)> {
+    numbered(&tlist(&config(root), &["entities", "kinds"]))
+}
+
+/// 원본 하위 폴더(daily · notes · assets …) → 0.RAW 아래 폴더 이름
+pub fn raw_dirs(root: &Path) -> Vec<(String, String)> {
+    numbered(&tlist(&config(root), &["folders", "raw"]))
+}
+
+pub fn wiki_dir(root: &Path) -> PathBuf {
+    root.join(WIKI)
+}
+
+pub fn log_path(root: &Path) -> PathBuf {
+    root.join(WIKI).join("log.md")
+}
+
+pub fn index_path(root: &Path) -> PathBuf {
+    root.join(WIKI).join("index.md")
 }
 
 pub fn re(cell: &'static OnceLock<Regex>, pat: &str) -> &'static Regex {
@@ -335,9 +392,9 @@ pub fn walk(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// wiki/ 아래 페이지 (path, rel). index · log는 뺀다.
+/// 2.LLM_WIKI 아래 페이지 (path, rel). index · log는 뺀다.
 pub fn pages(root: &Path) -> Vec<(PathBuf, PathBuf)> {
-    walk(&root.join("wiki"))
+    walk(&wiki_dir(root))
         .into_iter()
         .filter(|p| is_md(p))
         .filter_map(|p| {

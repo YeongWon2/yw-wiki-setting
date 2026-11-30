@@ -1,27 +1,42 @@
 ---
 name: yw-wiki-update
-description: "[{{wiki_name}}] 원본을 위키에 반영한다(업데이트 · ingest). raw/의 새 파일이나 사용자가 준 자료를 읽어 source 요약을 쓰고, 관련 entity · concept · guide · decision에 합치기 판정(같음 · 보강 · 범위 다름 · 모순)으로 반영하고 이웃 페이지의 연결을 갱신한 뒤 index · log를 고친다. 코드 저장소(사이드 · 회사 프로젝트)를 주면 규칙 · 아키텍처 · 방법론 · 파이프라인 · 작성 방식 · 이력을 조사해 guide로 쌓는다. 다른 프로젝트 세션에서 불리면 그 대화의 원칙 · 규칙 · 절차 · 노하우 후보를 뽑아 고르게 한다. \"{{wiki_name}} 업데이트해줘\", \"이거 넣어줘\", \"이 노하우 위키에 남겨줘\", \"이 저장소로 업데이트해줘\" 요청에 쓴다. 원격 최신만 받는 것은 yw-wiki-sync(갱신), 전사 위키의 wiki-update와는 다르다."
+description: "[{{wiki_name}}] 위키 업데이트. 마지막 업데이트 이후 내가 한 작업(AI 세션·코드 저장소·원본 노트·노트형 도구)을 위키와 전체 대조해, 근거 있는 지식만 걸러 바로 반영하고 충돌만 질문으로 남긴다. 끝에 점검·정리(누락·고아 페이지)를 CLI가 자동으로 한다. \"{{wiki_name}} 업데이트해줘\", \"최근 작업 반영해줘\" 요청에 쓴다. 지정한 자료 하나를 넣는 것은 yw-wiki-ingest(갱신), 원격 최신만 받는 것은 yw-wiki-sync(동기화)."
 ---
 
 # yw-wiki-update — 업데이트 ({{wiki_name}})
 
-원본(자료 · 링크 · 대화 · raw/ 새 파일)을 위키에 반영한다. 규칙은 `AGENTS.md`(합치기 판정 · 회사 내용 · 사실/결정/추정 구분)이고, 이 스킬은 그 순서를 흐름으로 묶은 것이다.
+경로는 위키 루트 기준: 설정 wiki.toml, 원본 0.RAW, 변경 기록 1.WIKI_CHANGES, 위키 2.LLM_WIKI. 규칙은 AGENTS.md. 결과물은 조사 기록(inventory.json)·판단 보고서(overview.md)·위키 변경·남은 질문이다. 초안 승인 단계는 없다: 걸러 남은 지식은 바로 반영하고 충돌만 묻는다. 특정 자료만 지정한 요청은 [yw-wiki-ingest](../yw-wiki-ingest/SKILL.md), 위키에 대한 질문은 [yw-wiki-query](../yw-wiki-query/SKILL.md). 단계는 `yw-wiki flow start update`가 안내한다.
 
-## 흐름 (하네스)
+## 0. 순서 원칙
 
-단계는 `yw-wiki flow`가 하나씩 안내하고, 검사를 통과해야 다음으로 넘긴다. 단계를 건너뛰거나 순서를 바꾸지 않는다.
+- 묻는 것은 한 번이다: 반영이 끝난 직후, 같은 응답에서 [묻기](../yw-wiki-review/references/reading.md#묻기)대로 묻고 [보고 템플릿](../yw-wiki-review/references/reading.md#업데이트검토-보고-템플릿)의 틀로 쓴다. 조사 전·조사 중에는 사람을 기다리지 않는다. 그 사이에 생긴 확인거리는 질문 목록에 합친다.
+- 실패는 바로 알린다: 에이전트 띄우기 실패, 커넥터 끊김, CLI 명령 오류, 검사(precheck·inventory·check) 거부가 생기면 그 자리에서 한 줄로 알린다(무엇이 · 어디서 · 무엇이 빠지나 · 다음에 할 일). 기다리지 않고 나머지를 계속하고, 질문 첫 줄에 실패·미완료를 다시 적는다. 성공처럼 보고하지 않는다.
+- 예외는 계속하면 안 되는 경우뿐이다: sync가 고친 파일 때문에 멈췄을 때(아래 1번), 수집할 원천을 고를 때(아래 2번).
 
-```sh
-yw-wiki flow start update
-yw-wiki flow done --note "<이 단계에서 한 일 · 사용자 답>"   # 검사 실패면 고치고 다시
-yw-wiki flow next                                        # 지금 단계 다시 보기
-```
+## 1. 범위
 
-각 단계의 할 일과 검사는 `tools/flows/update.toml`에 있다. optional 단계만 `skip --note "이유"`로 넘길 수 있다.
+요청에 링크·파일이 함께 오면 시작 전에 [링크를 받으면](references/sources.md#링크를-받으면)대로 가리고, 묻지 않고 그 자료부터 [yw-wiki-ingest](../yw-wiki-ingest/SKILL.md)로 반영한다.
 
-- update-code: `yw-wiki flow start update-code` — 코드 저장소(사이드 · 회사 프로젝트의 경로나 GitHub 주소)를 주면 이 흐름: 규칙 · 아키텍처 · 방법론 · 파이프라인 · 작성 방식 · 이력을 전부 조사해 `<프로젝트> 방식 - …` guide로 쌓는다. 저장소는 읽기만 하고, 내가 쓴 커밋 · 줄만 근거로 쓴다(작성자로 거른다).
+1. `yw-wiki sync`. 종료 코드 3이면 멈춘 저장소를 안내대로 정리하고 다시 실행한다(reset·stash 금지). 커밋하지 않은 변경으로 멈췄으면 고친 파일을 보여 주고 저장할지 묻는다.
+2. **수집할 원천 고르기(매번)**: 묶음 이름(`YYYY-MM-DD-<주제>`)을 정하고 `yw-wiki scan select <batch>`를 실행한다. 업데이트마다 선택 창(복수 선택)으로 "어떤 원천을 수집할까요?"를 묻는다. 선택지는 등록 원천(AI 세션 · 코드 저장소 · 원본 노트 · 노트형 도구)이고, 그 밖은 기타로 받는다. 고른 것은 `yw-wiki scan select <batch> --sources <id,…>`로 기록한다.
+3. 기간: 사람이 기간을 정하면 그대로 쓴다. 정하지 않으면 `yw-wiki review status`·이전 inventory.json·applied.jsonl·`2.LLM_WIKI/log.md`로 마지막 전체 업데이트를 확인하고 그 이후를 조사한다. 기록이 없으면(처음) 최근 1개월만 조사하고, 끝난 뒤 "그 이전 기간도 가져올까요?"를 선택지로 묻는다: 1주 · 1개월 · 3개월 · 1년 · 모두(길수록 느리고 토큰이 많이 든다고 함께 적는다) · 그만. 쓴 기간과 근거를 overview.md에 적는다.
+4. `yw-wiki registry`의 바뀜·옮겨짐·없어짐 인용과 그 영향 페이지를 조사 대상에 넣는다. 옮겨짐은 인용 경로만 고친다.
+5. `yw-wiki review status`에 남은 답 대기·보류 질문을 이번 질문에 올린다.
 
-## 지키는 것
+## 2. 조사
 
-- 충돌(사실 모순 · guide 아닌 같은 이름)은 위키에 쓰지 않고 `review/`로. guide끼리 같은 규칙이든(중복) 규칙이 다르든(충돌) 직접 합치지 않고 `review/`에 병합 초안을 두고 승인 뒤 합친다.
-- `owner_checked`는 사용자가 "맞다"고 한 때만 올린다. `raw/`는 고치지 않는다.
+[원천](references/sources.md)에 따라 내 작업을 모으고 위키와 대조한다. 원본을 먼저 읽고 대조하되, 원천마다 읽기 에이전트 하나를 두고 모두 함께 진행하며 바뀐 것·새 것만 연다([조사 나누기](references/sources.md#조사-나누기)). 단계마다 `yw-wiki scan usage`로 시간·토큰을 남긴다. 결과물(커밋·파일)이 1차 근거, 대화는 판단 이유의 근거다. 내 결정과 모델 제안, 계획과 결과, 지금 방식과 과거 기록을 구분한다.
+
+1. `yw-wiki scan list <batch>` → 원천별 읽을 목록(`scan/<id>.seen.json`, 바뀐 것만).
+2. `yw-wiki scan estimate <batch>` → 규모·예상 시간·토큰을 사람에게 알린다(기다리지 않는다).
+3. 읽기 에이전트(`source-searcher` · `connector-searcher`)를 원천마다 하나씩 함께 띄운다. 결과는 `scan/<id>.json`.
+4. 메인이 `yw-wiki scan precheck` → `record` → `merge`로 [조사 기록](references/inventory.md)을 만들고 `yw-wiki inventory <경로> --require-complete`로 검사한다. 읽지 못한 자료는 미확인으로 남긴다.
+5. `yw-wiki scan candidates <batch>`의 카드로 메인이 합치기 판정을 고른다(메인이 최상위 모델이 아니면 `wiki-analyst`).
+
+## 3. 반영과 질문
+
+[yw-wiki-ingest](../yw-wiki-ingest/SKILL.md)의 거르기로 지식만 골라 반영한다: new·update·same은 바로 쓰고, duplicate는 합치고, conflict·같은 이름·ask는 `1.WIKI_CHANGES/questions/`에 질문으로 남긴다([실행 형식](../yw-wiki-review/references/workflow.md)). 반영 뒤 `yw-wiki fix`(누락·고아 페이지·목차·머리말·깨진 링크 자동 정리, [자동 정리](../yw-wiki-review/references/workflow.md#자동-정리)) → `yw-wiki log update "<묶음>" "source N" "새 페이지 M" "같음 N" "보강 N" "범위 N" "합침 N" "모순 N"` → `yw-wiki check` 오류 0 → 커밋·push.
+
+`1.WIKI_CHANGES/<batch>/overview.md`에 조사 범위·미확인 → 반영한 것 → 넣지 않은 것과 사유 → 확정 대기 → 질문을 적는다. 첫 줄은 반영 건수와 질문 수.
+
+반영이 끝나면 사람이 묻기 전에 같은 응답에서 [보고 템플릿](../yw-wiki-review/references/reading.md#업데이트검토-보고-템플릿)으로 보고하고 [묻기](../yw-wiki-review/references/reading.md#묻기)대로 질문을 보내며, 물을 것이 없을 때까지 이어 간다(`ASK_NOW=` 줄이 그 신호다). 답을 받으면 `yw-wiki review decide` → `apply`로 반영한다. 조사 완료(inventory)와 실제 반영(applied.jsonl·main 커밋)은 따로 기록한다.

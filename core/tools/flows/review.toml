@@ -1,4 +1,4 @@
-# 검토: review/의 대기 항목을 보여 주고 사람이 정한 것만 위키에 반영한다.
+# 검토: 1.WIKI_CHANGES/questions/의 대기 항목을 보여 주고 사람이 정한 것만 위키에 반영한다.
 title = "검토"
 
 [[step]]
@@ -8,7 +8,7 @@ gates = ["run?:{bin} version", "pull"]
 
 [[step]]
 id = "show"
-do = """review/*.md 중 status: pending을 오래된 순으로 읽고 대상 페이지 · 근거 원본도 연다(바뀌었으면 최신으로 맞춤).
+do = """1.WIKI_CHANGES/questions/*.md 중 status: pending을 오래된 순으로 읽고 대상 페이지 · 근거 원본도 연다(바뀌었으면 최신으로 맞춤).
 'guide 확인하자'면 owner_checked: false guide를 maturity 높은 순으로 Rules만.
 첫 줄 '검토할 것 N개' → 번호 목록(무엇을 정하나 · 지금 위키 · 새 원본 · 근거와 날짜 · 선택지). note에 N."""
 gates = ["note"]
@@ -24,7 +24,7 @@ optional = true
 do = """정한 내용을 템플릿 형식으로 위키에 쓴다(Key facts · Timeline, 새 decision accepted + 이전 superseded, 나누기 · 합치기 · archived).
 guide 병합 초안(duplicate · conflict)을 정했으면 초안대로 합치고 없앤 쪽은 superseded, `yw-wiki log merge`.
 guide '맞다' → owner_checked: true · owner_checked_on · `yw-wiki log confirm \"<페이지>\" \"<원문>\"`. 정함이 없으면 skip."""
-gates = ["changed:wiki/"]
+gates = ["changed:2.LLM_WIKI/"]
 
 [[step]]
 id = "cleanup"

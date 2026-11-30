@@ -1,0 +1,51 @@
+# 릴리스: v* 태그를 달면 OS별 yw-wiki 실행 파일과 SHA256SUMS를 GitHub 릴리스에 올린다.
+# 설치(install.sh)와 자기 업데이트(yw-wiki setting check)는 이 파일을 받아 SHA-256을 확인하고, 없을 때만 직접 빌드한다.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            asset: yw-wiki-darwin-arm64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            asset: yw-wiki-darwin-x86_64
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset: yw-wiki-linux-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - name: 빌드
+        run: cargo build --release --locked --manifest-path cli/Cargo.toml --target ${{ matrix.target }}
+      - name: 이름 붙이기
+        run: cp cli/target/${{ matrix.target }}/release/yw-wiki ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: SHA256SUMS
+        run: cd dist && sha256sum yw-wiki-* > SHA256SUMS && cat SHA256SUMS
+      - name: 릴리스 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: gh release create "$TAG" dist/* --repo "$REPO" --title "$TAG" --notes "yw-wiki $TAG" || gh release upload "$TAG" dist/* --clobber --repo "$REPO"

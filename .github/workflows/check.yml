@@ -1,0 +1,31 @@
+# 세팅 점검: main push · PR마다 3개 OS에서 check.sh(임시 HOME에서 새 위키 생성 → 점검 · 하네스 · 옛 배치 이동 시험)를 돌린다.
+# 로직은 check.sh에 있고 워크플로는 부르기만 한다(로컬에서도 같은 명령).
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Cargo 캐시
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            cli/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}
+      - name: 점검
+        run: sh check.sh

@@ -14,7 +14,7 @@ yw-wiki flow abort                흐름 버림
 흐름은 tools/flows/<이름>.toml, 상태는 .yw-wiki/flow.json(git에 안 올림).
 검사 종류(gates): note(무엇을 했는지 --note 필수) · run:<명령>(종료 0) · run?:<명령>(보여 주기만) ·
 pull(원격이 있으면 git pull --rebase) · changed:<경로>(흐름 시작 뒤 그 아래 파일이 바뀜) ·
-log:<작업>(시작 뒤 wiki/log.md에 그 작업 기록) · check(yw-wiki check 오류 0) · pushed(커밋 · push 끝남)
+log:<작업>(시작 뒤 2.LLM_WIKI/log.md에 그 작업 기록) · check(yw-wiki check 오류 0) · pushed(커밋 · push 끝남)
 명령의 {bin}은 이 실행 파일(yw-wiki)이다.";
 
 fn git(root: &Path, args: &[&str]) -> std::process::Output {
@@ -92,7 +92,7 @@ fn save_state(root: &Path, state: &Value) {
 }
 
 fn log_count(root: &Path, action: &str) -> usize {
-    wiki::read(&root.join("wiki").join("log.md")).matches(&format!("] {action} |")).count()
+    wiki::read(&wiki::log_path(root)).matches(&format!("] {action} |")).count()
 }
 
 fn changed_paths(root: &Path, start_head: Option<&str>) -> Vec<String> {

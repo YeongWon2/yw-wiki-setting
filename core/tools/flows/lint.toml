@@ -1,4 +1,4 @@
-# 점검: yw-wiki check로 보고, 기계적인 것은 고치고, 판단할 것은 review/로.
+# 점검: yw-wiki check로 보고, 기계적인 것은 고치고, 판단할 것은 1.WIKI_CHANGES/questions/로.
 title = "점검"
 
 [[step]]
@@ -15,14 +15,14 @@ gates = ["run?:{bin} check", "note"]
 id = "fix"
 do = """묻지 않고 고친다: index 최신화, frontmatter 빠진 필드 · 날짜 형식, 빠진 템플릿 제목, 후보가 하나뿐인 깨진 링크, Key facts 12개 초과 나누기.
 guide 겹침은 이름이 아니라 본문으로 찾는다: 같은 scope · 같은 분야 지도 안의 guide끼리 Rules를 대조한다(yw-wiki check는 이름만 본다).
-중복(같은 규칙, 몇 줄만 겹쳐도)은 고치지 않고 review/에 병합 초안(duplicate)을 남긴다.
-충돌(같은 대상에 규칙이 다름)도 고치지 않고 review/에 병합 초안(conflict)을 남긴다. 합치기는 사람이 review에서 정한 뒤에만 한다. 없으면 note에 '없음'."""
+중복(같은 규칙, 몇 줄만 겹쳐도)은 고치지 않고 1.WIKI_CHANGES/questions/에 병합 초안(duplicate)을 남긴다.
+충돌(같은 대상에 규칙이 다름)도 고치지 않고 1.WIKI_CHANGES/questions/에 병합 초안(conflict)을 남긴다. 합치기는 사람이 review에서 정한 뒤에만 한다. 없으면 note에 '없음'."""
 gates = ["note"]
 
 [[step]]
 id = "review-items"
-do = """위키는 고치지 않고 review/에 남긴다(found_by: lint, 같은 항목 있으면 새로 안 만듦): 페이지끼리 다른 사실, 낡은 주장, 오래된 proposed,
-같은 이름 후보, 대상이 둘 이상인 깨진 링크, 유형 옮기기 후보, raw/ 고친 흔적. 고아 · seed · 미확인 수는 경고로만. 없으면 '없음'."""
+do = """위키는 고치지 않고 1.WIKI_CHANGES/questions/에 남긴다(found_by: lint, 같은 항목 있으면 새로 안 만듦): 페이지끼리 다른 사실, 낡은 주장, 오래된 proposed,
+같은 이름 후보, 대상이 둘 이상인 깨진 링크, 유형 옮기기 후보, 0.RAW/ 고친 흔적. 고아 · seed · 미확인 수는 경고로만. 없으면 '없음'."""
 gates = ["note"]
 
 [[step]]

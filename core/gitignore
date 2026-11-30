@@ -22,10 +22,13 @@ CLAUDE.local.md
 .claude/settings.local.json
 # 최신 확인 시각 등 도구 로컬 상태
 .yw-wiki/
+# 변경 기록: 질문(questions/)만 올리고 조사 묶음 · 바뀜 장부는 이 PC에만
+1.WIKI_CHANGES/*
+!1.WIKI_CHANGES/questions/
 
 # ── 큰 원본 파일 (필요하면 Git LFS로 전환) ──
-raw/assets/**/*.mp4
-raw/assets/**/*.mov
+0.RAW/2.ASSETS/**/*.mp4
+0.RAW/2.ASSETS/**/*.mov
 
 # ── OS · 도구 ──
 .DS_Store

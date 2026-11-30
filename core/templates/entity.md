@@ -1,11 +1,14 @@
 ---
 title: "{{title}}"
+description: ""            # index에 그대로 실리는 핵심 한 줄
 type: entity
 entity_kind:            # person | org | project | course
 status: active          # active | superseded | archived
 confidence: high        # high | medium | low
 sources: []             # 근거 원본 경로 또는 URL
 related: []             # ["[[페이지]]"]
+answers: []                # 이 페이지가 답하는 질문(index의 질문으로 찾기)
+forms: []                  # 세부 유형(yw-wiki-update/references/forms.md)
 aliases: []
 tags: []
 period:                 # project · course만: YYYY-MM-DD~YYYY-MM-DD (끝을 모르면 ~ 뒤를 비움)

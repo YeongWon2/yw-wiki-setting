@@ -110,6 +110,12 @@ fn check_setting(root: &Path, online: bool) -> Result<(String, bool), String> {
 
 /// (요약 한 줄, 문제 여부)
 pub fn run(root: &Path, force: bool) -> (String, bool) {
+    let (line, git_bad, other_bad) = run_detail(root, force);
+    (line, git_bad || other_bad)
+}
+
+/// (요약 한 줄, git 문제(브랜치 · 뒤처짐 · 충돌) 여부, 그 밖 문제(세팅 · 플러그인 확인 실패) 여부)
+pub fn run_detail(root: &Path, force: bool) -> (String, bool, bool) {
     let stamp = root.join(".yw-wiki").join("version-check");
     let fresh = std::fs::metadata(&stamp)
         .and_then(|m| m.modified())
@@ -119,10 +125,9 @@ pub fn run(root: &Path, force: bool) -> (String, bool) {
         .unwrap_or(false);
     let online = force || !fresh;
     let mut lines = vec![];
-    let mut bad = false;
-    let (t, b) = check_git(root, online);
+    let (t, git_bad) = check_git(root, online);
     lines.push(t);
-    bad |= b;
+    let mut bad = git_bad;
     let (t, b) = check_setting(root, online).unwrap_or_else(|e| (format!("확인 실패: {e}"), true));
     lines.push(t);
     bad |= b;
@@ -136,7 +141,7 @@ pub fn run(root: &Path, force: bool) -> (String, bool) {
         let _ = std::fs::write(&stamp, "");
     }
     let name = wiki::tstr(&wiki::config(root), &["wiki", "name"]).unwrap_or_else(|| wiki::name(root));
-    (format!("[{name}] {}{}", if bad { "⚠ " } else { "" }, lines.join(" · ")), bad)
+    (format!("[{name}] {}{}", if bad { "⚠ " } else { "" }, lines.join(" · ")), git_bad, bad && !git_bad)
 }
 
 pub fn main(args: &[String]) -> i32 {

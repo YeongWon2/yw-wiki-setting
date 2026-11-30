@@ -1,10 +1,13 @@
 ---
 title: "{{title}}"
+description: ""            # index에 그대로 실리는 핵심 한 줄
 type: concept
 status: active          # active | superseded | archived
 confidence: high        # high | medium | low
 sources: []
 related: []
+answers: []                # 이 페이지가 답하는 질문(index의 질문으로 찾기)
+forms: []                  # 세부 유형(yw-wiki-update/references/forms.md)
 aliases: []
 tags: []
 created: {{date}}

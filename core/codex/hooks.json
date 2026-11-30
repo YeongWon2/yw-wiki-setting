@@ -1,0 +1,62 @@
+{
+  "description": "개인 위키 하네스: Claude Code(.claude/settings.json)와 같은 규칙을 yw-wiki hook으로 판정한다",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" gate \"$(git rev-parse --show-toplevel)\" --session || true",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|exec_command|shell|apply_patch|spawn_agent)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool codex || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|exec_command|shell)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool codex || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool codex || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "B=$(command -v yw-wiki || echo \"$HOME/.local/bin/yw-wiki\"); [ -x \"$B\" ] && \"$B\" hook --tool codex || true",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

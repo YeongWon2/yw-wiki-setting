@@ -1,39 +1,55 @@
-# 업데이트: 원본(자료 · 대화 · raw/)을 위키에 반영. 코드 저장소는 update-code.
+# 업데이트: 마지막 업데이트 이후 내가 한 작업(등록 원천)을 기간으로 전체 대조해 걸러 바로 반영한다. 지정 자료 하나는 ingest.
 title = "업데이트"
 
 [[step]]
 id = "start"
-do = "최신 확인과 원격 받기. ⚠가 보이면 사람에게 먼저 알린다."
+do = "최신 확인과 원격 받기. ⚠가 보이면 사람에게 먼저 알린다. 고친 파일로 멈추면 그 목록을 보여 주고 저장할지 묻는다."
 gates = ["run?:{bin} version", "pull"]
 
 [[step]]
-id = "scope"
-do = """범위를 정한다: 사용자가 준 자료 · 링크 · 대화, 또는 source가 없는 raw/ 파일.
-코드 저장소면 `yw-wiki flow start update-code`로 바꾼다. 다른 프로젝트 세션이면 후보를 유형별 번호 목록으로 보여 주고 고른 것만.
-회사 자료는 AGENTS.md profile 회사 내용 표대로 걷어 낼 문장을 먼저 보여 준다."""
+id = "select"
+do = """묶음 이름(YYYY-MM-DD-<주제>)을 정하고 `yw-wiki scan select <batch>`. 선택 창(복수 선택)으로 "어떤 원천을 수집할까요?"를 매번 묻는다.
+고른 것은 `yw-wiki scan select <batch> --sources <id,…>`. note에 묶음 이름과 고른 원천."""
 gates = ["note"]
 
 [[step]]
-id = "source"
-do = "원본 하나당 wiki/sources/에 source 템플릿으로 요약. 이미 있으면 checked 이후 바뀐 것만 고치고 checked를 오늘로."
-gates = ["changed:wiki/sources/"]
-
-[[step]]
-id = "merge"
-do = """지식마다 index · 제목 · aliases로 기존 페이지를 먼저 찾고 AGENTS.md profile 합치기 판정을 고른다.
-제목만이 아니라 본문(Rules)도 대조한다. 같음 → guide Evidence 한 줄 · 보강/범위 → 기존 페이지 · guide 중복 → review/에 병합 초안(duplicate) ·
-guide 충돌 → review/에 병합 초안(conflict) · 사실 모순/같은 이름 → review/.
-내가 한 일이면 '내 방식' guide부터 본다. note에 판정 개수를 적는다(같음 N 보강 N 범위 N 합침 N 모순 N)."""
+id = "period"
+do = """기간: 사람이 정하면 그대로. 아니면 log.md · 지난 inventory로 마지막 전체 업데이트 이후. 기록이 없으면 최근 1개월(끝나고 "그 이전도 가져올까요?").
+registry의 바뀜 · 옮겨짐 · 없어짐 인용과 review status의 남은 질문도 이번 대상에 넣는다. note에 기간과 근거."""
 gates = ["note"]
 
 [[step]]
-id = "neighbors"
-do = "새로 · 크게 바뀐 페이지와 연결된 페이지의 Connections · 요약을 고치고, 고친 페이지 updated를 오늘로."
+id = "list"
+do = """`yw-wiki scan list <batch>`로 원천별 읽을 목록(바뀐 것만) → `yw-wiki scan estimate <batch>`로 규모 · 시간 · 토큰을 사람에게 알린다(기다리지 않는다).
+띄울 에이전트(원천마다 source-searcher · connector-searcher 하나)를 한 목록으로 알린다."""
 gates = ["note"]
+
+[[step]]
+id = "read"
+do = """읽기 에이전트를 원천마다 하나씩 한 메시지에서 함께 띄운다(최대 6, 모델 지정 금지). 결과는 scan/<id>.json으로만 받는다.
+띄우기가 실패하면 그 자리에서 한 줄로 알리고 메인이 같은 절차로 직접 읽는다. note에 원천별 항목 수 · 미확인 · 실패."""
+gates = ["note"]
+
+[[step]]
+id = "inventory"
+do = """`yw-wiki scan precheck <batch>` → `scan record` → `scan merge` → `yw-wiki inventory 1.WIKI_CHANGES/<batch>/inventory.json --require-complete`(0이 될 때까지).
+`yw-wiki scan candidates <batch>`의 카드로 합치기 판정을 고른다(메인이 최상위 모델이 아니면 wiki-analyst). note에 판정 개수."""
+gates = ["note"]
+
+[[step]]
+id = "apply"
+do = """yw-wiki-ingest의 거르기 · 합치기대로 반영한다: new · update · same은 바로 쓰고, duplicate는 합치고(`yw-wiki log merge`),
+conflict · 같은 이름 · ask는 1.WIKI_CHANGES/questions/에 질문으로. overview.md에 범위 · 미확인 → 반영 → 넣지 않은 것 → 확정 대기 → 질문."""
+gates = ["changed:2.LLM_WIKI/"]
+
+[[step]]
+id = "fix"
+do = "`yw-wiki fix` — 고아 페이지 · 목차 · 머리말 · 템플릿 제목 · 깨진 링크(후보 하나)를 CLI가 고친다."
+gates = ["run?:{bin} fix"]
 
 [[step]]
 id = "index-log"
-do = "`yw-wiki log update \"<제목>\" \"source N\" \"새 페이지 M\" \"같음 N\" \"보강 N\" \"범위 N\" \"합침 N\" \"모순 N\"`"
+do = "`yw-wiki log update \"<묶음>\" \"source N\" \"새 페이지 M\" \"같음 N\" \"보강 N\" \"범위 N\" \"합침 N\" \"모순 N\"`"
 gates = ["run:{bin} index", "log:update"]
 
 [[step]]
@@ -48,5 +64,6 @@ gates = ["pushed"]
 
 [[step]]
 id = "report"
-do = "보고 첫 줄: source N · 새 페이지 M · 판정 개수. 그다음 새 · 고친 페이지, review/에 남긴 것, 못 읽은 곳. review가 생겼으면 yw-wiki-review를 권한다."
+do = """reading.md 보고 템플릿으로 보고하고(첫 줄 상태 · 바뀐 것 · 넣지 않은 것 · 확인 못 한 것 · [질문]), 질문이 있으면 같은 응답에서 3개씩 묻는다.
+처음 업데이트였으면 "그 이전 기간도 가져올까요?"(1주 · 1개월 · 3개월 · 1년 · 모두 · 그만)를 질문 끝에 붙인다."""
 gates = ["note"]

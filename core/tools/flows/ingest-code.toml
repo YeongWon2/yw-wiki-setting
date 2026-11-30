@@ -1,7 +1,7 @@
-# 코드 저장소 업데이트: 사이드 · 회사 프로젝트 저장소에서 무엇을 지켰고 어떻게 했는지 전부 조사해 guide로 쌓는다.
+# 코드 저장소 갱신(넣기): 사이드 · 회사 프로젝트 저장소에서 무엇을 지켰고 어떻게 했는지 전부 조사해 guide로 쌓는다.
 # 저장소는 읽기만 한다(파일 · 브랜치 · 이슈 · PR에 쓰지 않음). 조사 단계 note는 찾은 것 요약(파일 경로 근거), 없으면 "없음".
 # 넣는 것은 내가 직접 한 작업뿐이다. 프론트 · 백엔드 같은 영역이 아니라 작성자(커밋 · blame)로 가른다.
-title = "코드 저장소 업데이트"
+title = "코드 저장소 갱신(넣기)"
 
 [[step]]
 id = "start"
@@ -65,24 +65,24 @@ gates = ["note"]
 [[step]]
 id = "source"
 do = "저장소 스냅숏 source 하나(source_kind: github, 브랜치 · 커밋 해시를 Sources에)."
-gates = ["changed:wiki/sources/"]
+gates = ["changed:2.LLM_WIKI/3.SOURCES/"]
 
 [[step]]
 id = "guides"
 do = """고른 후보를 guide로: 규칙 · 아키텍처 구조 규칙 · 작성 방식은 convention, 방법론 · 파이프라인은 playbook, 설계 판단 기준은 principle.
 제목 `<프로젝트> 방식 - …`(scope project:) 또는 `<회사> 방식 - …`(scope org:) + stack: · domain:. Rules · How it was done · Evidence(파일 · 커밋 · PR) 필수. Evidence는 내 커밋 · 내가 쓴 줄만.
-무엇인가 설명은 concept, 저장소의 결정은 decision. 기존 guide는 합치기 판정(같음이면 Evidence 한 줄, 기존 guide끼리 중복 · 충돌이면 review/에 병합 초안)."""
-gates = ["changed:wiki/guides/"]
+무엇인가 설명은 concept, 저장소의 결정은 decision. 기존 guide는 합치기 판정(같음이면 Evidence 한 줄, 기존 guide끼리 중복 · 충돌이면 1.WIKI_CHANGES/questions/에 병합 초안)."""
+gates = ["changed:2.LLM_WIKI/2.GUIDES/"]
 
 [[step]]
 id = "map"
 do = "`<프로젝트> 방식 지도` · `<회사> 방식 지도` synthesis(없으면 템플릿으로)와 프로젝트 entity Connections에 새 guide를 링크한다."
-gates = ["changed:wiki/synthesis/"]
+gates = ["changed:2.LLM_WIKI/4.SYNTHESIS/"]
 
 [[step]]
 id = "index-log"
-do = "`yw-wiki log update \"<프로젝트> 저장소 (<커밋>)\" \"source N\" \"새 guide M\" \"같음 N\" \"보강 N\" \"범위 N\" \"합침 N\" \"모순 N\"`"
-gates = ["run:{bin} index", "log:update"]
+do = "`yw-wiki log ingest \"<프로젝트> 저장소 (<커밋>)\" \"source N\" \"새 guide M\" \"같음 N\" \"보강 N\" \"범위 N\" \"합침 N\" \"모순 N\"`"
+gates = ["run:{bin} index", "log:ingest"]
 
 [[step]]
 id = "check"
