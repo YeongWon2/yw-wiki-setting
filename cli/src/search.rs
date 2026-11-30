@@ -25,7 +25,7 @@ fn search_file(root: &Path, path: &Path, terms: &[String], hits: &mut Vec<Hit>) 
     let text = wiki::read(path);
     let (meta, _) = wiki::frontmatter(&text);
     let meta = meta.unwrap_or_default();
-    let rel = path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+    let rel = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
     let mut head = norm(&wiki::stem(path));
     for key in ["aliases", "answers", "description", "tags"] {
         match meta.get(key) {

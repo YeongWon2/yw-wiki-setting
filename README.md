@@ -35,7 +35,7 @@ yw-wiki setting register <위키 폴더>     # 받아 둔 위키마다
 
 도구가 Python 스크립트에서 Rust CLI(`yw-wiki`)로 바뀌었다. PC마다 한 번:
 
-1. `brew install rust` → `sh ~/.local/share/wiki/yw-wiki-setting/install.sh` (세팅 사본이 새 태그에 있어야 한다)
+1. Rust 설치(https://rustup.rs, 맥은 `brew install rust`) → `sh ~/.local/share/wiki/yw-wiki-setting/install.sh` (세팅 사본이 새 태그에 있어야 한다)
 2. `yw-wiki setting upgrade --yes` — 위키의 `tools/*.py`를 지우고 흐름 · 훅 · 스킬을 `yw-wiki` 명령으로 바꾼다
 3. 위키에서 `yw-wiki check` 오류 0을 보고 커밋 · push
 

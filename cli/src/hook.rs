@@ -56,6 +56,8 @@ fn deny(c: &Call, why: &str) {
 
 /// 위키 루트 기준 상대 경로(루트 밖이면 None)
 fn rel_of(root: &Path, p: &str, cwd: &Path) -> Option<String> {
+    let p = bash_path(p);
+    let p = p.as_str();
     let path = if p.starts_with('~') { wiki::expand(p) } else if Path::new(p).is_absolute() { PathBuf::from(p) } else { cwd.join(p) };
     let norm = |x: &Path| -> PathBuf {
         let mut out = PathBuf::new();
@@ -92,7 +94,7 @@ fn write_rule(root: &Path, rel: &str, subagent: bool) -> Option<String> {
     if rel.starts_with(".yw-wiki/") || rel == ".yw-wiki" {
         return Some("하네스 상태(.yw-wiki/)는 CLI만 씁니다".into());
     }
-    if rel.starts_with(&raw) && root.join(rel).exists() || (rel.starts_with(&raw) && wiki::walk(&root.join(wiki::RAW)).iter().any(|p| p.strip_prefix(root).map(|r| r.to_string_lossy().to_lowercase() == rel).unwrap_or(false))) {
+    if rel.starts_with(&raw) && root.join(rel).exists() || (rel.starts_with(&raw) && wiki::walk(&root.join(wiki::RAW)).iter().any(|p| p.strip_prefix(root).map(|r| r.to_string_lossy().replace('\\', "/").to_lowercase() == rel).unwrap_or(false))) {
         return Some("원본(0.RAW)의 있는 파일은 사람만 고칩니다. LLM은 읽기만 합니다(다시 열 수 없는 대화를 남길 때만 새 파일)".into());
     }
     let managed = ["_templates/", "tools/", ".claude/", ".githooks/", ".codex/"];
@@ -190,7 +192,7 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
                 unknown_cwd = true;
                 continue;
             }
-            let resolve = |b: &Path, to: &str| -> PathBuf { if to.starts_with('~') { wiki::expand(to) } else if Path::new(to).is_absolute() { PathBuf::from(to) } else { b.join(to) } };
+            let resolve = |b: &Path, to: &str| -> PathBuf { let to = &bash_path(to); if to.starts_with('~') { wiki::expand(to) } else if Path::new(to).is_absolute() { PathBuf::from(to) } else { b.join(to) } };
             let to = plain.first().map(|s| s.as_str()).unwrap_or(if argv0 == "cd" && args.is_empty() { "~" } else { "" });
             let targets: Vec<PathBuf> = if to.is_empty() { vec![] } else { bases.iter().map(|b| resolve(b, to)).filter(|t| t.is_dir()).collect() };
             // 확실한 이동: 앞이 처음 · && · ; · 줄바꿈(|| · | 뒤면 cd가 건너뛰어질 수 있다), 뒤가 &&, cd <폴더> 하나
@@ -352,12 +354,35 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
     None
 }
 
+/// Windows의 Git Bash 명령 경로를 OS 경로로 돌린다: `/c/Users/…` → `C:/Users/…`, `/tmp/…` → %TEMP%\…
+/// (Git Bash의 /tmp는 사용자 임시 폴더다). 다른 OS는 그대로다.
+fn bash_path(p: &str) -> String {
+    if !cfg!(windows) {
+        return p.to_string();
+    }
+    let b = p.as_bytes();
+    if b.len() >= 2 && b[0] == b'/' && b[1].is_ascii_alphabetic() && (b.len() == 2 || b[2] == b'/') {
+        return format!("{}:/{}", (b[1] as char).to_ascii_uppercase(), p.get(3..).unwrap_or(""));
+    }
+    if p == "/tmp" || p.starts_with("/tmp/") {
+        return format!("{}{}", std::env::temp_dir().to_string_lossy().trim_end_matches(['\\', '/']), &p[4..]);
+    }
+    p.to_string()
+}
+
 /// 위키 밖 쓰기 판정: yw-wiki 실행 파일은 누구든 막고, 서브에이전트는 /dev/null 말고 다 막는다
 fn outside_rule(p: &str, cwd: &Path, subagent: bool) -> Option<String> {
+    let p = bash_path(p);
+    let p = p.as_str();
     let path = if p.starts_with('~') { wiki::expand(p) } else if Path::new(p).is_absolute() { PathBuf::from(p) } else { cwd.join(p) };
-    let canon = |x: &Path| x.parent().and_then(|d| std::fs::canonicalize(d).ok()).map(|d| d.join(x.file_name().unwrap_or_default())).unwrap_or(x.to_path_buf());
-    let bin = canon(&wiki::home().join(".local").join("bin").join("yw-wiki"));
-    if canon(&path) == bin || std::env::current_exe().ok().map(|e| canon(&path) == canon(&e)).unwrap_or(false) {
+    let canon = |x: &Path| x.parent().and_then(|d| wiki::canonical(d).ok()).map(|d| d.join(x.file_name().unwrap_or_default())).unwrap_or(x.to_path_buf());
+    // Windows는 실행 파일이 yw-wiki.exe이고 명령에는 .exe 없이 쓰기도 하며 대소문자를 가리지 않는다. 그 차이를 빼고 견준다.
+    let key = |x: &Path| {
+        let s = canon(x).to_string_lossy().replace('\\', "/");
+        if cfg!(windows) { s.to_lowercase().trim_end_matches(".exe").to_string() } else { s }
+    };
+    let bin = key(&wiki::home().join(".local").join("bin").join("yw-wiki"));
+    if key(&path) == bin || std::env::current_exe().ok().map(|e| key(&path) == key(&e)).unwrap_or(false) {
         return Some("yw-wiki 실행 파일은 install.sh · yw-wiki setting upgrade로만 바꿉니다".into());
     }
     if subagent && p != "/dev/null" {

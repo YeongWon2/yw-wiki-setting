@@ -46,7 +46,7 @@ fn strip_line(r: &str) -> &str {
 pub fn problems(root: &Path) -> Vec<String> {
     let files: Vec<(String, String)> = wiki::walk(root)
         .into_iter()
-        .filter_map(|p| Some((wiki::name(&p), p.strip_prefix(root).ok()?.to_string_lossy().into_owned())))
+        .filter_map(|p| Some((wiki::name(&p), p.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"))))
         .collect();
     let mut out = vec![];
     for (page, refs) in citations(root) {

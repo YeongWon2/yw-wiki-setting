@@ -94,7 +94,25 @@ pub fn sub(re: &Regex, text: &str, rep: &str) -> String {
 /// 인자가 위키 루트(wiki.toml이 있는 폴더)면 그 경로. 같은 이름 폴더(review 등)는 루트가 아니다.
 pub fn wiki_root_arg(arg: &str) -> Option<PathBuf> {
     let p = expand(arg);
-    if p.join("wiki.toml").is_file() { p.canonicalize().ok() } else { None }
+    if p.join("wiki.toml").is_file() { canonical(&p).ok() } else { None }
+}
+
+/// 절대 경로(심볼릭 링크까지 풂). Windows는 canonicalize가 `\\?\C:\…`(verbatim)을 돌려줘 볼트 목록 · 다른 도구와
+/// 어긋나므로 보통 모양(`C:\…`, `\\서버\…`)으로 돌린다. 다른 OS는 그대로다.
+pub fn canonical(p: &Path) -> std::io::Result<PathBuf> {
+    let c = p.canonicalize()?;
+    if cfg!(windows) {
+        let s = c.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return Ok(PathBuf::from(format!(r"\\{rest}")));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            if rest.as_bytes().get(1) == Some(&b':') {
+                return Ok(PathBuf::from(rest));
+            }
+        }
+    }
+    Ok(c)
 }
 
 /// 지금 폴더에서 위로 올라가며 wiki.toml이 있는 폴더를 찾는다.
@@ -125,15 +143,21 @@ pub fn root_and_rest(args: &[String]) -> (PathBuf, Vec<String>) {
     (find_root(), args.to_vec())
 }
 
+/// 사용자 홈. 맥 · 리눅스 · Git Bash는 HOME, Windows의 PowerShell · cmd는 보통 USERPROFILE만 있다.
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::var_os("USERPROFILE").filter(|h| !h.is_empty()))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/"))
 }
 
 pub fn expand(p: &str) -> PathBuf {
     if p == "~" {
         return home();
     }
-    if let Some(rest) = p.strip_prefix("~/") {
+    // short()가 Windows에서는 `~\…`로 쓴다. 어느 쪽 구분자든 다시 홈으로 푼다.
+    if let Some(rest) = p.strip_prefix("~/").or_else(|| p.strip_prefix("~\\")) {
         return home().join(rest);
     }
     PathBuf::from(p)
@@ -141,7 +165,7 @@ pub fn expand(p: &str) -> PathBuf {
 
 /// 경로를 절대 경로로 (있으면 심볼릭 링크까지 풂)
 pub fn resolve(p: &Path) -> PathBuf {
-    if let Ok(c) = p.canonicalize() {
+    if let Ok(c) = canonical(p) {
         return c;
     }
     let abs = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(p) };
@@ -149,7 +173,7 @@ pub fn resolve(p: &Path) -> PathBuf {
     let mut tail = Vec::new();
     let mut cur = abs.clone();
     loop {
-        if let Ok(c) = cur.canonicalize() {
+        if let Ok(c) = canonical(&cur) {
             let mut out = c;
             for t in tail.iter().rev() {
                 out.push(t);
@@ -180,8 +204,10 @@ fn normalize(p: &Path) -> PathBuf {
     out
 }
 
+/// 줄바꿈은 LF로 읽는다. Windows git(core.autocrlf)이 받은 파일을 CRLF로 바꿔 두면 frontmatter(`---\n`)를 못 찾았다.
 pub fn read(p: &Path) -> String {
-    std::fs::read_to_string(p).unwrap_or_default()
+    let text = std::fs::read_to_string(p).unwrap_or_default();
+    if text.contains('\r') { text.replace("\r\n", "\n") } else { text }
 }
 
 pub fn config(root: &Path) -> toml::Table {
@@ -360,6 +386,11 @@ pub fn rel_parts(rel: &Path) -> Vec<String> {
     rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()
 }
 
+/// 상대 경로를 `/`로 이은 글자. 어느 OS든 같다(Windows의 `\`는 TOML 문자열 · git 경로와 어긋났다).
+pub fn slash(rel: &Path) -> String {
+    rel_parts(rel).join("/")
+}
+
 pub fn stem(p: &Path) -> String {
     p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -512,6 +543,13 @@ pub fn err(o: &std::process::Output) -> String {
 pub fn exit_status(code: i32) -> std::process::ExitStatus {
     use std::os::unix::process::ExitStatusExt;
     std::process::ExitStatus::from_raw(code << 8)
+}
+
+/// Windows는 종료 코드를 그대로 담는다(유닉스는 wait 상태라 8비트 민다).
+#[cfg(windows)]
+pub fn exit_status(code: i32) -> std::process::ExitStatus {
+    use std::os::windows::process::ExitStatusExt;
+    std::process::ExitStatus::from_raw(code.cast_unsigned())
 }
 
 pub fn write(path: &Path, text: &str) {

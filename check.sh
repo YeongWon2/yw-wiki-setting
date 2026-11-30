@@ -21,10 +21,16 @@ export PATH="$(dirname "$BIN"):$PATH" YW_NO_BUILD=1
 [ "$("$BIN" --version)" = "yw-wiki $(cat "$SRC/VERSION")" ] || { echo "실패: 실행 파일 버전이 VERSION과 다름"; exit 1; }
 export HOME="$TMP/home" YW_TODAY=2026-10-28 YW_NO_NETWORK=1
 unset XDG_CONFIG_HOME  # 러너(ubuntu)가 실제 홈의 .config를 가리키면 임시 HOME의 Obsidian 설정을 못 본다
+# Windows의 Obsidian 설정은 %APPDATA% 아래다. 시험이 실제 사용자 설정을 건드리지 않게 임시 HOME 아래로 돌린다.
+case "$(uname)" in MINGW* | MSYS* | CYGWIN*) export APPDATA="$HOME/AppData/Roaming" ;; esac
 mkdir -p "$HOME"
 git config --global user.name check >/dev/null 2>&1 || true
 git config --global user.email check@example.invalid >/dev/null 2>&1 || true
 fail() { echo "실패: $1"; exit 1; }
+# CLI가 내는 경로는 OS 원래 모양이다(Windows는 C:\…). Git Bash의 pwd(/c/…)와 견줄 때만 맞춘다. 맥 · 리눅스는 그대로.
+native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s\n' "$1"; fi; }
+# JSON · 설정 파일 안의 경로는 OS 모양이다. Windows는 JSON에서 \를 피하려고 C:/… 모양으로 쓴다.
+jpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 
 for p in personal; do
   W="$TMP/$p"
@@ -242,14 +248,15 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   "$BIN" inventory "$W" "1.WIKI_CHANGES/$B/inventory.json" --require-complete >/dev/null || fail "$p inventory 완료 판정"
 
   # ── 도구 하네스: 막을 것은 deny, 통과할 것은 조용히 ──
+  WJ=$(jpath "$W")  # 훅 입력 JSON은 표준 입력이라 Git Bash가 경로를 바꿔 주지 않는다
   hk() { printf '%s' "$1" | (cd "$W" && "$BIN" hook --tool "${2:-claude}"); }
-  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Edit\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"file_path\":\"$W/0.RAW/2.ASSETS/a.md\"}}" | grep -q deny || fail "$p 훅이 원본 고치기를 못 막음"
-  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"git reset --hard\"}}" | grep -q deny || fail "$p 훅이 reset --hard를 못 막음"
-  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Agent\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"subagent_type\":\"general-purpose\"}}" | grep -q deny || fail "$p 훅이 범용 에이전트를 못 막음"
-  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"apply_patch\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"*** Update File: 2.LLM_WIKI/index.md\"}}" codex | grep -q deny || fail "$p 훅이 Codex 목차 쓰기를 못 막음"
-  out=$(hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Agent\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"subagent_type\":\"wiki-finder\"}}")
+  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Edit\",\"cwd\":\"$WJ\",\"session_id\":\"t\",\"tool_input\":{\"file_path\":\"$WJ/0.RAW/2.ASSETS/a.md\"}}" | grep -q deny || fail "$p 훅이 원본 고치기를 못 막음"
+  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"cwd\":\"$WJ\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"git reset --hard\"}}" | grep -q deny || fail "$p 훅이 reset --hard를 못 막음"
+  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Agent\",\"cwd\":\"$WJ\",\"session_id\":\"t\",\"tool_input\":{\"subagent_type\":\"general-purpose\"}}" | grep -q deny || fail "$p 훅이 범용 에이전트를 못 막음"
+  hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"apply_patch\",\"cwd\":\"$WJ\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"*** Update File: 2.LLM_WIKI/index.md\"}}" codex | grep -q deny || fail "$p 훅이 Codex 목차 쓰기를 못 막음"
+  out=$(hk "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Agent\",\"cwd\":\"$WJ\",\"session_id\":\"t\",\"tool_input\":{\"subagent_type\":\"wiki-finder\"}}")
   [ -z "$out" ] || { echo "$out"; fail "$p 훅이 전용 에이전트를 막음"; }
-  hk "{\"hook_event_name\":\"PostToolUseFailure\",\"tool_name\":\"Bash\",\"cwd\":\"$W\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"yw-wiki search x\"},\"error\":\"NEXT=sync\"}" | grep -q "yw-wiki sync" || fail "$p 훅이 NEXT= 표식 규칙을 안 줌"
+  hk "{\"hook_event_name\":\"PostToolUseFailure\",\"tool_name\":\"Bash\",\"cwd\":\"$WJ\",\"session_id\":\"t\",\"tool_input\":{\"command\":\"yw-wiki search x\"},\"error\":\"NEXT=sync\"}" | grep -q "yw-wiki sync" || fail "$p 훅이 NEXT= 표식 규칙을 안 줌"
   # 셸 우회: 보호 경로에 쓰는 여러 꼴은 막고, 읽기 · 새 메모 · CLI는 통과
   hsh() { python3 -c 'import json,sys;print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[1],"session_id":"t","tool_input":{"command":sys.argv[2]}}))' "$W" "$1" | (cd "$W" && "$BIN" hook --tool claude); }
   mkdir -p "$W/0.RAW/1.NOTES" && echo x > "$W/0.RAW/1.NOTES/원본.md"
@@ -257,7 +264,7 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
     "sh -c 'rm 0.RAW/1.NOTES/원본.md'" "find 0.RAW -name '*.md' -delete" "git rm 0.RAW/1.NOTES/원본.md" "cp /tmp/x 2.llm_wiki/INDEX.md" \
     "awk '{print > \"2.LLM_WIKI/index.md\"}' /tmp/x" "sed -n 's/a/b/w 2.LLM_WIKI/log.md' /tmp/x" "perl -e 'open(F,\">_templates/guide.md\")'" "echo x > .yw-wiki/last-sync.json" \
     "python3 -c \"open('2.LLM_WIKI/index.md','w').write('x')\"" "echo \$(rm 0.RAW/1.NOTES/원본.md)" "echo \`cp /tmp/x 2.LLM_WIKI/log.md\`" \
-    "git commit -anm x" "git config core.hooksPath /dev/null" "echo x > .git/hooks/pre-commit" "cp /tmp/x $HOME/.local/bin/yw-wiki" "cd 0.RAW/1.NOTES && rm 원본.md" "cd 0.RAW && echo x > ../README.md" \
+    "git commit -anm x" "git config core.hooksPath /dev/null" "echo x > .git/hooks/pre-commit" "cp /tmp/x $(jpath "$HOME")/.local/bin/yw-wiki" "cd 0.RAW/1.NOTES && rm 원본.md" "cd 0.RAW && echo x > ../README.md" \
     "echo \$'\\''; rm 0.RAW/1.NOTES/원본.md" "cd /nonexistent; rm 0.RAW/1.NOTES/원본.md" "cd /tmp && cd - && echo x > README.md" \
     "cd \$HOME && echo x > README.md" "cd /tmp | rm 0.RAW/1.NOTES/원본.md" \
     "true || cd /tmp && echo x > README.md" "cd -P 0.RAW/1.NOTES && rm 원본.md" "cd \$D && echo x > a.md" \
@@ -307,7 +314,7 @@ WS="$SETTING/global/wiki-vault/bin/wiki-setting"
 [ -f "$HOME/.claude/skills/wiki-vault/SKILL.md" ] && [ -f "$HOME/.agents/skills/wiki-vault/bin/wiki-setting" ] || fail "전역 스킬 복사 안 됨"
 "$BIN" setting register "$TMP/personal" >/dev/null || fail "register"
 "$BIN" setting list | grep -q "^personal.*: " || fail "list"
-[ "$("$BIN" setting path personal)" = "$(cd "$TMP/personal" && pwd -P)" ] || fail "path"
+[ "$("$BIN" setting path personal)" = "$(native "$(cd "$TMP/personal" && pwd -P)")" ] || fail "path"
 # 다음 셋은 앞의 raw 삭제 시험이 남긴 상태라 점검이 실패하므로 되돌린 뒤 본다
 git -C "$TMP/personal" reset -q --hard
 "$BIN" setting doctor > "$TMP/doctor" || { cat "$TMP/doctor"; fail "doctor"; }
@@ -315,10 +322,15 @@ mv "$TMP/personal" "$TMP/moved-personal"
 "$BIN" setting doctor >/dev/null && fail "옮긴 볼트를 못 잡음"
 mv "$TMP/moved-personal" "$TMP/personal"
 # Obsidian: 위키 폴더를 옮기면 doctor --fix가 볼트 목록 · Obsidian 볼트를 따라 옮기고, 없어진 폴더 설정은 세팅 값으로
-case "$(uname)" in Darwin) OJ="$HOME/Library/Application Support/obsidian/obsidian.json" ;; *) OJ="$HOME/.config/obsidian/obsidian.json" ;; esac
+case "$(uname)" in
+  Darwin) OJ="$HOME/Library/Application Support/obsidian/obsidian.json" ;;
+  MINGW* | MSYS* | CYGWIN*) OJ="$APPDATA/obsidian/obsidian.json" ;;
+  *) OJ="$HOME/.config/obsidian/obsidian.json" ;;
+esac
 mkdir -p "$(dirname "$OJ")"
-P0=$(cd "$TMP/personal" && pwd -P)
-printf '{"vaults":{"aaaa":{"path":"%s","ts":1},"bbbb":{"path":"%s/gone","ts":1}}}' "$P0" "$TMP" > "$OJ"
+P0=$(jpath "$(cd "$TMP/personal" && pwd -P)")
+TJ=$(jpath "$TMP")
+printf '{"vaults":{"aaaa":{"path":"%s","ts":1},"bbbb":{"path":"%s/gone","ts":1}}}' "$P0" "$TJ" > "$OJ"
 "$BIN" setting obsidian | grep -q "Obsidian 맞음" || fail "obsidian 맞는 상태를 못 봄"
 grep -q 'obsidian_id = "aaaa"' "$HOME/.config/wiki/vaults.toml" || fail "obsidian_id 기록 안 함"
 P1="$HOME/Desktop/wiki/renamed-personal"  # doctor가 찾는 곳으로 옮기며 이름도 바꾼다
@@ -338,7 +350,7 @@ grep -q '"bbbb"' "$OJ" && fail "--prune이 폴더 없는 볼트를 안 지움"
 mv "$P1" "$TMP/personal" && "$BIN" setting register "$TMP/personal" >/dev/null
 # 상위 폴더 볼트: Obsidian은 위키를 품은 폴더를 열고, 그 폴더와 위키 이름이 함께 바뀌어도 따라간다
 mkdir -p "$TMP/hub" && mv "$TMP/personal" "$TMP/hub/w" && "$BIN" setting register "$TMP/hub/w" >/dev/null
-printf '{"vaults":{"cccc":{"path":"%s/hub","ts":1}}}' "$TMP" > "$OJ"
+printf '{"vaults":{"cccc":{"path":"%s/hub","ts":1}}}' "$TJ" > "$OJ"
 "$BIN" setting obsidian | grep -q "상위 폴더 볼트" || fail "상위 폴더 볼트를 못 봄"
 grep -q 'obsidian_depth = 1' "$HOME/.config/wiki/vaults.toml" || fail "상위 폴더 볼트 단계를 기록 안 함"
 mv "$TMP/hub" "$TMP/hub2" && mv "$TMP/hub2/w" "$TMP/hub2/w2" && "$BIN" setting register "$TMP/hub2/w2" >/dev/null

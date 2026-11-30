@@ -103,7 +103,10 @@ for src in "$PERSONAL"; do
   # 5. Obsidian처럼 PATH가 짧은 곳에서 커밋 (Obsidian Git이 하는 커밋)
   printf -- '---\ntype: note\n---\n\n# 짧은 PATH 메모\n' > "$A/0.RAW/짧은 PATH.md" 2>/dev/null || { mkdir -p "$A/raw"; printf -- '# 짧은 PATH 메모\n' > "$A/0.RAW/짧은 PATH.md"; }
   git -C "$A" add -A
-  env -i HOME="$HOME" PATH=/usr/bin:/bin git -C "$A" -c user.name=obs -c user.email=o@example.invalid commit -qm "obsidian: 메모" \
+  # 짧은 PATH에는 git이 있는 폴더만 남긴다(맥은 /usr/bin, Windows Git Bash는 /mingw64/bin). ~/.local/bin은 없다.
+  # Windows 프로그램은 SYSTEMROOT가 없으면 뜨지 않아 그것만 넘긴다.
+  SHORT="$(dirname "$(command -v git)"):/usr/bin:/bin"
+  env -i HOME="$HOME" PATH="$SHORT" ${SYSTEMROOT:+SYSTEMROOT="$SYSTEMROOT"} git -C "$A" -c user.name=obs -c user.email=o@example.invalid commit -qm "obsidian: 메모" \
     || fail "$name 짧은 PATH에서 커밋 실패 (훅이 yw-wiki를 못 찾음)"
   ok "$name 짧은 PATH(Obsidian) 커밋"
   # 앞선 커밋은 yw-wiki version이 push한다 (원격 main과 같게)

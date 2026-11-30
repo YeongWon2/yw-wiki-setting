@@ -142,7 +142,7 @@ fn discover(root: &Path, since: &str) -> Vec<(String, String, String, usize)> {
         out.push((cand, kind.to_string(), path, n));
     };
     let unref = crate::sync::unreferenced_raw(root);
-    let raw_n = wiki::walk(&root.join(wiki::RAW)).into_iter().filter(|p| wiki::is_md(p) && (mtime_since(p, since) || unref.contains(&p.strip_prefix(root).unwrap_or(p).to_string_lossy().into_owned()))).count();
+    let raw_n = wiki::walk(&root.join(wiki::RAW)).into_iter().filter(|p| wiki::is_md(p) && (mtime_since(p, since) || unref.contains(&p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/")))).count();
     push(&mut out, "raw".into(), "raw", wiki::RAW.into(), raw_n);
     for (id, kind, path) in sources(root).into_iter().filter(|(id, _, _)| id != "raw") {
         push(&mut out, id, &kind, path, 0);
@@ -180,7 +180,13 @@ fn discover(root: &Path, since: &str) -> Vec<(String, String, String, usize)> {
         }
     }
     let home = wiki::home();
-    let user_prefix = format!("-{}-", home.to_string_lossy().trim_start_matches('/').replace('/', "-"));
+    // Claude는 프로젝트 경로의 구분자를 -로 바꿔 폴더 이름을 짓는다: /Users/me → -Users-me, C:\Users\me → C--Users-me
+    let home_s = home.to_string_lossy();
+    let user_prefix = if home_s.starts_with('/') {
+        format!("-{}-", home_s.trim_start_matches('/').replace('/', "-"))
+    } else {
+        format!("{}-", home_s.replace([':', '\\', '/'], "-"))
+    };
     let mut projs: Vec<PathBuf> = std::fs::read_dir(home.join(".claude").join("projects")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     projs.sort();
     for d in projs {
@@ -300,14 +306,14 @@ fn list(root: &Path, dir: &Path, args: &[String]) -> i32 {
                 }
                 "claude" | "codex" => {
                     for p in wiki::walk(&base).into_iter().filter(|p| p.extension().map(|e| e == "jsonl").unwrap_or(false) && mtime_since(p, &since)) {
-                        let rel = p.strip_prefix(&base).unwrap_or(&p).to_string_lossy().into_owned();
+                        let rel = p.strip_prefix(&base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
                         read.push(json!({"id": rel, "reference": format!("{id}:{rel}"), "bytes": std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)}));
                     }
                 }
                 "raw" => {
                     let unref = crate::sync::unreferenced_raw(root);
                     for p in wiki::walk(&base).into_iter().filter(|p| wiki::is_md(p) && wiki::name(p) != "README.md") {
-                        let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().into_owned();
+                        let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().replace('\\', "/");
                         if unref.contains(&rel) || mtime_since(&p, &since) {
                             read.push(json!({"id": rel, "reference": rel, "bytes": std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)}));
                         }
@@ -315,7 +321,7 @@ fn list(root: &Path, dir: &Path, args: &[String]) -> i32 {
                 }
                 _ => {
                     for p in wiki::walk(&base).into_iter().filter(|p| mtime_since(p, &since) && !wiki::name(p).starts_with('.')) {
-                        let rel = p.strip_prefix(&base).unwrap_or(&p).to_string_lossy().into_owned();
+                        let rel = p.strip_prefix(&base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
                         read.push(json!({"id": rel, "reference": format!("{id}:{rel}"), "bytes": std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)}));
                     }
                 }

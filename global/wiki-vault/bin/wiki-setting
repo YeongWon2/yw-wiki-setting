@@ -2,6 +2,10 @@
 "true" ; PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 "exec" "yw-wiki" "setting" "$@"
 # wiki-setting = yw-wiki setting (Rust CLI). 위 두 줄은 셸에서, 아래는 옛 실행기처럼 python으로 불렸을 때 같은 곳으로 넘긴다.
-import os, sys
-os.environ["PATH"] = os.path.expanduser("~/.local/bin") + ":" + os.path.expanduser("~/.cargo/bin") + ":" + os.environ.get("PATH", "")
-os.execvp("yw-wiki", ["yw-wiki", "setting", *sys.argv[1:]])
+# PATH 구분자는 OS마다 다르고(Windows ;), Windows의 exec는 .exe를 붙여 찾지 않아 which로 찾고 자식으로 돌린다.
+import os, shutil, subprocess, sys
+os.environ["PATH"] = os.pathsep.join([os.path.expanduser("~/.local/bin"), os.path.expanduser("~/.cargo/bin"), os.environ.get("PATH", "")])
+exe = shutil.which("yw-wiki") or "yw-wiki"
+if os.name == "nt":
+    sys.exit(subprocess.call([exe, "setting", *sys.argv[1:]]))
+os.execv(exe, [exe, "setting", *sys.argv[1:]])

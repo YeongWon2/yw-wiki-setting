@@ -24,7 +24,7 @@ pub fn unreferenced_raw(root: &Path) -> Vec<String> {
         .into_iter()
         .filter(|p| wiki::is_md(p) && wiki::name(p) != "README.md")
         .filter_map(|p| {
-            let rel = p.strip_prefix(root).ok()?.to_string_lossy().into_owned();
+            let rel = p.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
             let stem = wiki::stem(&p);
             (!cited.contains(&rel) && !cited.contains(&format!("[[{stem}]]")) && !cited.contains(&format!("[[{stem}|"))).then_some(rel)
         })

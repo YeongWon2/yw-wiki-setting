@@ -13,9 +13,13 @@ asset() {
     Darwin-arm64) echo yw-wiki-darwin-arm64 ;;
     Darwin-x86_64) echo yw-wiki-darwin-x86_64 ;;
     Linux-x86_64) echo yw-wiki-linux-x86_64 ;;
+    MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64) echo yw-wiki-windows-x86_64.exe ;;
     *) return 1 ;;
   esac
 }
+
+# Windows(Git Bash)는 실행 파일 이름에 .exe가 붙는다.
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) EXE=.exe ;; *) EXE= ;; esac
 
 sha() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"; else sha256sum "$1"; fi | cut -d' ' -f1; }
 
@@ -38,18 +42,20 @@ download() {
   GOT=$(sha "$T/$A")
   [ -n "$WANT" ] && [ "$WANT" = "$GOT" ] || { echo "SHA-256이 맞지 않아 버린다"; return 1; }
   chmod 755 "$T/$A"
-  mv -f "$T/$A" "$BIN/yw-wiki"
+  # 실행 중인 exe는 덮지 못해도(Windows) 이름은 바꿀 수 있다. 옛것을 .old로 비킨다.
+  [ -e "$BIN/yw-wiki$EXE" ] && mv -f "$BIN/yw-wiki$EXE" "$BIN/yw-wiki$EXE.old"
+  mv -f "$T/$A" "$BIN/yw-wiki$EXE"
   echo "릴리스 v$V 실행 파일을 받았다"
 }
 
 if ! download; then
-  command -v cargo >/dev/null 2>&1 || { echo "cargo가 없다 — brew install rust"; exit 1; }
+  command -v cargo >/dev/null 2>&1 || { echo "cargo가 없다 — Rust를 설치한다: https://rustup.rs (맥은 brew install rust)"; exit 1; }
   echo "직접 빌드한다"
   CARGO_TARGET_DIR="$HOME/.cache/yw-wiki/target" cargo install --quiet --locked --force --path "$S/cli" --root "$HOME/.local"
 fi
 "$BIN/yw-wiki" setting install --from "$S"
 case ":$PATH:" in
   *":$BIN:"*) ;;
-  *) echo "PATH에 ~/.local/bin이 없다 — ~/.zshrc에 export PATH=\"\$HOME/.local/bin:\$PATH\"를 더한다" ;;
+  *) echo "PATH에 ~/.local/bin이 없다 — 셸 설정(~/.zshrc · ~/.bashrc, Windows는 사용자 환경 변수 Path)에 더한다" ;;
 esac
 "$BIN/yw-wiki" --version
