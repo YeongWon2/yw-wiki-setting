@@ -1,4 +1,4 @@
-# 업데이트: 마지막 업데이트 이후 내가 한 작업(등록 원천)을 기간으로 전체 대조해 걸러 바로 반영한다. 지정 자료 하나는 ingest.
+# 업데이트: 마지막 업데이트 이후 내가 한 작업(그때 고른 원천)을 기간으로 전체 대조해 걸러 바로 반영한다. 지정 자료 하나는 ingest.
 title = "업데이트"
 
 [[step]]
@@ -8,8 +8,9 @@ gates = ["run?:{bin} version", "pull"]
 
 [[step]]
 id = "select"
-do = """묶음 이름(YYYY-MM-DD-<주제>)을 정하고 `yw-wiki scan select <batch>`. 선택 창(복수 선택)으로 "어떤 원천을 수집할까요?"를 매번 묻는다.
-고른 것은 `yw-wiki scan select <batch> --sources <id,…>`. note에 묶음 이름과 고른 원천."""
+do = """묶음 이름(YYYY-MM-DD-<주제>)을 정하고 `yw-wiki scan select <batch> [--since D]`로 기간 안에 내 작업이 있는 곳을 후보로 찾는다.
+선택 창(복수 선택)으로 "어떤 작업을 넣을까요?"를 매번 묻는다(후보가 많으면 저장소 · 세션 묶음으로 나눠 보이고 나머지는 기타로). 기간도 함께 묻는다.
+고른 것은 `yw-wiki scan select <batch> --sources <id,…>`. note에 묶음 이름 · 기간 · 고른 원천."""
 gates = ["note"]
 
 [[step]]

@@ -163,9 +163,12 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
             }
         }
     }
-    // ; && || | 줄바꿈으로 조각을 나눈다(따옴표 안까지 나눠 더 많이 막는 쪽으로 어긋난다)
-    let segs: Vec<&str> = fancy_regex::Regex::new(r"&&|\|\||[;|\n]").ok()?.split(cmd).filter_map(|x| x.ok()).collect();
-    for seg in segs {
+    // ; && || | 줄바꿈으로 조각을 나눈다(따옴표 밖에서만). 앞 조각의 cd는 뒤 조각의 기준 폴더가 된다
+    let mut cur = cwd.to_path_buf();
+    for seg in split_segments(cmd) {
+        let here = cur.clone();
+        let cwd = here.as_path();
+        let seg = seg.as_str();
         let words = shlex::split(seg).unwrap_or_else(|| seg.split_whitespace().map(String::from).collect());
         let mut i = 0;
         // 앞의 환경 변수 대입 · 감싸기 벗기기
@@ -174,6 +177,11 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
         }
         let Some(argv0) = words.get(i).map(|w| base(w)) else { continue };
         let args = &words[i + 1..];
+        if argv0 == "cd" || argv0 == "pushd" {
+            let to = args.iter().find(|a| !a.starts_with('-')).cloned().unwrap_or_else(|| "~".into());
+            cur = if to.starts_with('~') { wiki::expand(&to) } else if Path::new(&to).is_absolute() { PathBuf::from(&to) } else { cwd.join(&to) };
+            continue;
+        }
         // sh -c "…" 안쪽도 같은 규칙으로
         if ["sh", "bash", "zsh", "dash"].contains(&argv0.as_str()) {
             if let Some(k) = args.iter().position(|a| a == "-c" || (a.starts_with('-') && a.ends_with('c') && !a.starts_with("--"))) {
@@ -284,6 +292,41 @@ fn outside_rule(p: &str, cwd: &Path, subagent: bool) -> Option<String> {
         return Some("서브에이전트는 위키 밖에 쓰지 않습니다. 결과는 1.WIKI_CHANGES/<batch>/scan/<원천 id>.json에만 씁니다".into());
     }
     None
+}
+
+/// 따옴표(' ") 밖의 && || ; | 줄바꿈에서 자른다. 백슬래시 이스케이프는 따옴표 상태를 바꾸지 않는다
+fn split_segments(cmd: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    let (mut sq, mut dq, mut esc) = (false, false, false);
+    let cs: Vec<char> = cmd.chars().collect();
+    let mut i = 0;
+    while i < cs.len() {
+        let c = cs[i];
+        if esc {
+            cur.push(c);
+            esc = false;
+        } else if c == '\\' && !sq {
+            cur.push(c);
+            esc = true;
+        } else if c == '\'' && !dq {
+            sq = !sq;
+            cur.push(c);
+        } else if c == '"' && !sq {
+            dq = !dq;
+            cur.push(c);
+        } else if !sq && !dq && (c == ';' || c == '\n' || c == '|' || (c == '&' && cs.get(i + 1) == Some(&'&'))) {
+            out.push(std::mem::take(&mut cur));
+            if (c == '|' && cs.get(i + 1) == Some(&'|')) || c == '&' {
+                i += 1;
+            }
+        } else {
+            cur.push(c);
+        }
+        i += 1;
+    }
+    out.push(cur);
+    out.into_iter().filter(|s| !s.trim().is_empty()).collect()
 }
 
 fn base(w: &str) -> String {

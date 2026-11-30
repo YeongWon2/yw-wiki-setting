@@ -9,7 +9,7 @@
 - 원천 status: scanned / partial / unavailable / not_applicable. 접근 실패는 unavailable. 빈 scanned는 실제 확인한 0건
 - items: id·reference·status(reviewed/unread)·reason. reviewed이면 classification과 comparison(기존 페이지와 대조 결과) 필수. classification은 합치기 판정을 따른다: new(새 페이지)·update(보강·범위 다름·내가 바꿈)·same(같음, Evidence 한 줄)·duplicate(중복, 자동 병합)·conflict(충돌, 질문)·ask(사실 확인)·out_of_scope(넣지 않는 것, reason에 사유)
 
-예: wiki.toml에 코드 저장소(`[sources.recorder]`, kind code)와 AI 세션(`[sources.claude-sessions]`, kind claude)을 등록한 경우.
+예: `scan select`의 후보에서 코드 저장소(`code-recorder`, kind code)와 AI 세션(`claude-sessions`, kind claude)을 고른 경우.
 
 ```json
 {

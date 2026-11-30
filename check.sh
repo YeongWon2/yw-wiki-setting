@@ -215,7 +215,22 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   # ── 조사: select · list · estimate · precheck(틀린 결과 거부) · merge · inventory(usage 없으면 미완료) ──
   B=2026-10-28-check
   { "$BIN" scan "$W" list $B || true; } | grep -q "^NEXT=report" || fail "$p 원천을 고르기 전 list가 멈추지 않음"
-  "$BIN" scan "$W" select $B --sources raw >/dev/null && "$BIN" scan "$W" list $B --since 2000-01-01 >/dev/null && "$BIN" scan "$W" estimate $B | grep -q "예상" || fail "$p scan select · list · estimate"
+  # 후보 찾기: 내 커밋이 있는 저장소만 후보, 같은 origin 사본은 하나, 남의 저장소 · 위키 자신은 빠짐
+  printf '\n[me]\nnames = ["me-test"]\n' >> "$W/wiki.toml"
+  for r in mine other; do
+    mkdir -p "$HOME/Desktop/$r" && git -C "$HOME/Desktop/$r" init -q -b main && echo x > "$HOME/Desktop/$r/a"
+    git -C "$HOME/Desktop/$r" add a && git -C "$HOME/Desktop/$r" -c user.name="$([ $r = mine ] && echo me-test || echo someone)" -c user.email=t@example.invalid commit -qm c
+  done
+  git -C "$HOME/Desktop/mine" remote add origin https://example.invalid/mine.git
+  git clone -q "$HOME/Desktop/mine" "$HOME/Desktop/mine-copy" && git -C "$HOME/Desktop/mine-copy" remote set-url origin https://example.invalid/mine.git
+  out=$("$BIN" scan "$W" select $B --since 2000-01-01)
+  echo "$out" | grep -q "code-mine  code  1커밋" || { echo "$out"; fail "$p 내 커밋 저장소를 후보로 못 찾음"; }
+  echo "$out" | grep -q -e "code-other" -e "code-mine-copy" && { echo "$out"; fail "$p 남의 저장소 · 같은 저장소 사본이 후보에 나옴"; }
+  "$BIN" scan "$W" select $B --sources nope >/dev/null && fail "$p 후보에 없는 원천을 받음"
+  "$BIN" scan "$W" select $B --sources raw,code-mine >/dev/null && "$BIN" scan "$W" list $B >/dev/null && "$BIN" scan "$W" estimate $B | grep -q "예상" || fail "$p scan select · list · estimate"
+  grep -q '"code-mine@' "$W/1.WIKI_CHANGES/$B/scan/code-mine.seen.json" || fail "$p 고른 저장소의 내 커밋이 읽을 목록에 없음"
+  rm -rf "$HOME/Desktop/mine" "$HOME/Desktop/other" "$HOME/Desktop/mine-copy"
+  "$BIN" scan "$W" select $B --sources raw >/dev/null || fail "$p raw만 고르기"
   printf '{"items":[{"id":"x","reference":"/Users/a/b.md","status":"reviewed","classification":"new","comparison":"c"}]}' > "$W/1.WIKI_CHANGES/$B/scan/raw.json"
   "$BIN" scan "$W" precheck $B >/dev/null && fail "$p precheck가 로컬 절대 경로 · 빠진 항목을 못 잡음"
   python3 -c "import json,sys;s=json.load(open(sys.argv[1]));json.dump({'items':[{'id':r['id'],'reference':r['reference'],'status':'reviewed','classification':'same','comparison':'같음'} for r in s['read']]},open(sys.argv[2],'w'))" \
@@ -242,10 +257,10 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
     "sh -c 'rm 0.RAW/1.NOTES/원본.md'" "find 0.RAW -name '*.md' -delete" "git rm 0.RAW/1.NOTES/원본.md" "cp /tmp/x 2.llm_wiki/INDEX.md" \
     "awk '{print > \"2.LLM_WIKI/index.md\"}' /tmp/x" "sed -n 's/a/b/w 2.LLM_WIKI/log.md' /tmp/x" "perl -e 'open(F,\">_templates/guide.md\")'" "echo x > .yw-wiki/last-sync.json" \
     "python3 -c \"open('2.LLM_WIKI/index.md','w').write('x')\"" "echo \$(rm 0.RAW/1.NOTES/원본.md)" "echo \`cp /tmp/x 2.LLM_WIKI/log.md\`" \
-    "git commit -anm x" "git config core.hooksPath /dev/null" "echo x > .git/hooks/pre-commit" "cp /tmp/x $HOME/.local/bin/yw-wiki"; do
+    "git commit -anm x" "git config core.hooksPath /dev/null" "echo x > .git/hooks/pre-commit" "cp /tmp/x $HOME/.local/bin/yw-wiki" "cd 0.RAW/1.NOTES && rm 원본.md" "cd 0.RAW && echo x > ../README.md"; do
     hsh "$c" | grep -q deny || fail "$p 훅이 못 막음: $c"
   done
-  for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x" "python3 -c \"print(open('2.LLM_WIKI/index.md').read()[:9])\"" "git config --get user.name"; do
+  for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x" "cd /tmp && echo x > README.md" "grep -n 'a\\|b' README.md" "echo 'a; rm 0.RAW/1.NOTES/원본.md'" "python3 -c \"print(open('2.LLM_WIKI/index.md').read()[:9])\"" "git config --get user.name"; do
     out=$(hsh "$c"); [ -z "$out" ] || fail "$p 훅이 막음: $c"
   done
   [ -f "$W/.codex/hooks.json" ] && grep -q "hook --tool codex" "$W/.codex/hooks.json" || fail "$p Codex 훅 설정 없음"

@@ -18,7 +18,7 @@ description: "[{{wiki_name}}] 위키 업데이트. 마지막 업데이트 이후
 요청에 링크·파일이 함께 오면 시작 전에 [링크를 받으면](references/sources.md#링크를-받으면)대로 가리고, 묻지 않고 그 자료부터 [yw-wiki-ingest](../yw-wiki-ingest/SKILL.md)로 반영한다.
 
 1. `yw-wiki sync`. 종료 코드 3이면 멈춘 저장소를 안내대로 정리하고 다시 실행한다(reset·stash 금지). 커밋하지 않은 변경으로 멈췄으면 고친 파일을 보여 주고 저장할지 묻는다.
-2. **수집할 원천 고르기(매번)**: 묶음 이름(`YYYY-MM-DD-<주제>`)을 정하고 `yw-wiki scan select <batch>`를 실행한다. 업데이트마다 선택 창(복수 선택)으로 "어떤 원천을 수집할까요?"를 묻는다. 선택지는 등록 원천(AI 세션 · 코드 저장소 · 원본 노트 · 노트형 도구)이고, 그 밖은 기타로 받는다. 고른 것은 `yw-wiki scan select <batch> --sources <id,…>`로 기록한다.
+2. **넣을 작업 고르기(매번)**: 묶음 이름(`YYYY-MM-DD-<주제>`)을 정하고 `yw-wiki scan select <batch> [--since D]`를 실행한다. CLI가 이 PC에서 기간 안에 내 작업이 있는 곳(내 커밋이 있는 저장소 · Claude/Codex 세션 폴더 · 0.RAW)을 찾아 후보로 보인다. 원천은 미리 등록하지 않는다. 업데이트마다 선택 창(복수 선택)으로 "어떤 작업을 넣을까요?"를 묻고, 후보가 많으면 저장소 · 세션으로 나눠 보이며 나머지는 기타로 받는다. 고른 것은 `yw-wiki scan select <batch> --sources <id,…>`로 기록한다.
 3. 기간: 사람이 기간을 정하면 그대로 쓴다. 정하지 않으면 `yw-wiki review status`·이전 inventory.json·applied.jsonl·`2.LLM_WIKI/log.md`로 마지막 전체 업데이트를 확인하고 그 이후를 조사한다. 기록이 없으면(처음) 최근 1개월만 조사하고, 끝난 뒤 "그 이전 기간도 가져올까요?"를 선택지로 묻는다: 1주 · 1개월 · 3개월 · 1년 · 모두(길수록 느리고 토큰이 많이 든다고 함께 적는다) · 그만. 쓴 기간과 근거를 overview.md에 적는다.
 4. `yw-wiki registry`의 바뀜·옮겨짐·없어짐 인용과 그 영향 페이지를 조사 대상에 넣는다. 옮겨짐은 인용 경로만 고친다.
 5. `yw-wiki review status`에 남은 답 대기·보류 질문을 이번 질문에 올린다.

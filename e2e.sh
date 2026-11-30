@@ -82,6 +82,7 @@ for src in "$PERSONAL"; do
   git -C "$A" add -A
   git -C "$A" commit -qm "e2e: 충돌을 위키에" 2>/dev/null && fail "$name 위키 안 충돌 칸이 커밋됨"
   git -C "$A" reset -q --hard HEAD
+  mkdir -p "$A/1.WIKI_CHANGES/questions"  # 질문이 없는 위키는 git에 빈 폴더가 없다
   sed -e "s/{{title}}/e2e 충돌/g" -e "s/{{date}}/$YW_TODAY/g" -e 's/^review_kind:.*/review_kind: conflict/' \
       -e 's/^page:.*/page: "[[e2e 시험]]"/' -e 's/^found_by:.*/found_by: update/' "$A/_templates/review.md" > "$A/1.WIKI_CHANGES/questions/$YW_TODAY e2e 충돌.md"
   git -C "$A" add -A && git -C "$A" commit -qm "e2e: review 항목" || fail "$name review 항목 커밋 실패"

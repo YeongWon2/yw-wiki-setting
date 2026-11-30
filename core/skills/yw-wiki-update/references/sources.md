@@ -1,10 +1,10 @@
 # 원천과 계정
 
-원천은 wiki.toml `[sources.*]`에 등록한 것과 0.RAW, 사람이 준 자료만 조사한다. 등록하지 않은 개인 폴더로 넓히지 않는다. 경로가 없거나 읽히지 않으면 조사 기록(inventory)에 unavailable로 남긴다.
+원천은 미리 등록하지 않고 업데이트마다 사람이 고른다. `yw-wiki scan select <batch>`가 이 PC에서 기간 안에 내 작업이 있는 곳(내 커밋이 있는 저장소 · Claude/Codex 세션 폴더 · 0.RAW)을 찾아 후보로 보이고, 사람이 고른 것과 사람이 준 자료만 조사한다. 고르지 않은 곳으로 넓히지 않는다. 늘 쓰는 곳은 wiki.toml `[sources.*]`로 고정할 수 있다(선택, 후보에 늘 나온다). 찾는 폴더는 `[scan] roots`(기본 ~/Desktop · ~/workspace · ~/Documents). 경로가 없거나 읽히지 않으면 조사 기록(inventory)에 unavailable로 남긴다.
 
 ## 계정 (처음 한 번)
 
-계정은 wiki.toml `[me]`에 둔다(`github`은 `gh api user --jq .login`, 커밋 작성자 이름들은 `names`). 비어 있으면 조사 전에 한 번에 확인한다.
+계정은 wiki.toml `[me]`에 둔다(`github`은 `gh api user --jq .login`, 커밋 작성자 이름들은 `names`). CLI는 `names`에 더해 git `user.name` · `user.email`로도 내 커밋을 찾는다(이메일은 실행할 때만 읽고 적지 않는다). 저장소마다 작성자 이름이 다르면 `names`에 모두 적는다.
 
 - 노트형 도구(Notion·구글 드라이브)는 쓰는 것만 커넥터로 읽는다. 먼저 지금 세션의 커넥터 상태를 확인하고(데스크톱 앱이면 `session_connectors_status`), 추가돼 있는데 꺼져 있으면 켠다. 추가돼 있지 않으면 "<도구>를 연결해서 가져올까요?"를 한 번 묻는다.
 - 계정 식별자만 적는다. 토큰·비밀번호는 묻지도 적지도 않는다.

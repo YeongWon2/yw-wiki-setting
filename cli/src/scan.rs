@@ -5,7 +5,9 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub const HELP: &str = "yw-wiki scan <단계> <batch> …   (batch: YYYY-MM-DD-<주제>)
-  select <batch> [--sources id,…]   원천 목록을 보이고(인자 없음), 고른 것을 scan/select.json에 남긴다
+  select <batch> [--since D] [--sources id,…]
+                                    인자 없이: 이 PC에서 기간 안에 내 작업이 있는 곳(내 커밋이 있는 저장소 · Claude/Codex 세션 폴더 · 원본)을
+                                    찾아 후보로 보인다(scan/candidates.json). --sources: 사람이 고른 후보만 scan/select.json에 남긴다
   list <batch> [--since YYYY-MM-DD] 고른 원천마다 기간 안에 바뀐 것(내 커밋 · 세션 · 문서 · 원본)을 scan/<id>.seen.json에
   estimate <batch>                  읽을 건수 · 크기로 시간 · 토큰을 추정해 scan/estimate.json에 남기고 알린다
   precheck <batch>                  읽기 에이전트 결과(scan/<id>.json)를 검사한다: 분류 · 대조 · 로컬 근거 · 읽을 목록 누락
@@ -13,8 +15,9 @@ pub const HELP: &str = "yw-wiki scan <단계> <batch> …   (batch: YYYY-MM-DD-<
   record <batch>                    이번 판정을 1.WIKI_CHANGES/seen.json 장부에 더한다(다음 조사가 바뀐 것만 연다)
   usage <batch> --step <단계> [--secs N] [--tokens N]   시간 · 토큰을 scan/usage.jsonl에 더한다
   candidates <batch>                반영 · 질문 후보 카드(분류별)를 낸다
-원천은 wiki.toml [sources.<id>] kind = code | claude | codex | documents, path = …. 원본(0.RAW)은 늘 id raw로 있다.
-내 작성자 이름은 wiki.toml [me] names(없으면 git config user.name).";
+원천은 등록하지 않고 업데이트마다 고른다. 후보 찾는 곳은 wiki.toml [scan] roots(기본 ~/Desktop · ~/workspace · ~/Documents, 깊이 4)와
+~/.claude/projects · ~/.codex/sessions. 늘 쓰는 곳을 고정하려면 [sources.<id>] kind = code | claude | codex | documents, path = …(선택).
+내 작성자는 wiki.toml [me] names와 git user.name · user.email(실행할 때만 읽고 남기지 않는다).";
 
 pub const INVENTORY_HELP: &str = "yw-wiki inventory <1.WIKI_CHANGES/<batch>/inventory.json> [--require-complete]
 조사 기록 형식을 검사한다. --require-complete는 파이프라인도 본다: 고른 원천(scanned · partial)마다 scan/<id>.seen.json과
@@ -62,13 +65,152 @@ pub fn sources(root: &Path) -> Vec<(String, String, String)> {
 
 fn my_names(root: &Path) -> Vec<String> {
     let mut n = wiki::tlist(&wiki::config(root), &["me", "names"]);
-    if n.is_empty() {
-        let u = wiki::out(&wiki::git(root, &["config", "user.name"])).trim().to_string();
-        if !u.is_empty() {
+    for k in ["user.name", "user.email"] {
+        let u = wiki::out(&wiki::git(root, &["config", k])).trim().to_string();
+        if !u.is_empty() && !n.contains(&u) {
             n.push(u);
         }
     }
     n
+}
+
+/// 후보 id: 영문 소문자 · 숫자 · 하이픈만
+fn slug(prefix: &str, name: &str) -> String {
+    let mut s: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    while s.contains("--") {
+        s = s.replace("--", "-");
+    }
+    let s = s.trim_matches('-');
+    if s.is_empty() { prefix.to_string() } else { format!("{prefix}-{s}") }
+}
+
+/// 깊이 제한으로 저장소(.git이 있는 폴더)를 찾는다. 무거운 폴더 · 숨은 폴더는 건너뛴다
+fn find_repos(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    if dir.join(".git").exists() {
+        out.push(dir.to_path_buf());
+        return;
+    }
+    if depth == 0 {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut subs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir() && !p.is_symlink()).collect();
+    subs.sort();
+    for p in subs {
+        let n = wiki::name(&p);
+        if n.starts_with('.') || ["node_modules", "target", "Library", "dist", "build", "vendor", "Pods"].contains(&n.as_str()) {
+            continue;
+        }
+        find_repos(&p, depth - 1, out);
+    }
+}
+
+fn main_branch(repo: &Path) -> &'static str {
+    ["main", "master"].into_iter().find(|b| wiki::git(repo, &["rev-parse", "--verify", "-q", b]).status.success()).unwrap_or("HEAD")
+}
+
+/// 저장소의 main(또는 master)에서 기간 안의 내 커밋 (해시, 날짜, 제목)
+fn my_commits(repo: &Path, names: &[String], since: &str) -> Vec<(String, String, String)> {
+    let mut out = vec![];
+    if names.is_empty() {
+        return out;
+    }
+    let mut args: Vec<String> = vec!["log".into(), main_branch(repo).into(), format!("--since={since}"), "--format=%H\t%ad\t%s".into(), "--date=short".into()];
+    args.extend(names.iter().map(|n| format!("--author={n}")));
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    for l in wiki::out(&wiki::git(repo, &a)).lines() {
+        let f: Vec<&str> = l.splitn(3, '\t').collect();
+        if f.len() == 3 {
+            out.push((f[0].to_string(), f[1].to_string(), f[2].to_string()));
+        }
+    }
+    out
+}
+
+/// 기간 안에 내 작업이 있는 곳: (id, kind, path, 건수). 원본과 고정 원천([sources])은 건수가 0이어도 보인다
+fn discover(root: &Path, since: &str) -> Vec<(String, String, String, usize)> {
+    let names = my_names(root);
+    let wiki_root = std::fs::canonicalize(root).unwrap_or(root.to_path_buf());
+    let mut out: Vec<(String, String, String, usize)> = vec![];
+    let push = |out: &mut Vec<(String, String, String, usize)>, id: String, kind: &str, path: String, n: usize| {
+        let mut cand = id.clone();
+        let mut k = 2;
+        while out.iter().any(|o| o.0 == cand) {
+            cand = format!("{id}-{k}");
+            k += 1;
+        }
+        out.push((cand, kind.to_string(), path, n));
+    };
+    let unref = crate::sync::unreferenced_raw(root);
+    let raw_n = wiki::walk(&root.join(wiki::RAW)).into_iter().filter(|p| wiki::is_md(p) && (mtime_since(p, since) || unref.contains(&p.strip_prefix(root).unwrap_or(p).to_string_lossy().into_owned()))).count();
+    push(&mut out, "raw".into(), "raw", wiki::RAW.into(), raw_n);
+    for (id, kind, path) in sources(root).into_iter().filter(|(id, _, _)| id != "raw") {
+        push(&mut out, id, &kind, path, 0);
+    }
+    let fixed: Vec<PathBuf> = out.iter().map(|o| std::fs::canonicalize(wiki::expand(&o.2)).unwrap_or(wiki::expand(&o.2))).collect();
+    let mut roots = wiki::tlist(&wiki::config(root), &["scan", "roots"]);
+    if roots.is_empty() {
+        roots = vec!["~/Desktop".into(), "~/workspace".into(), "~/Documents".into()];
+    }
+    let mut repos = vec![];
+    for r in &roots {
+        find_repos(&wiki::expand(r), 4, &mut repos);
+    }
+    repos.sort();
+    repos.dedup();
+    let origin = |r: &Path| wiki::out(&wiki::git(r, &["remote", "get-url", "origin"])).trim().trim_end_matches(".git").trim_end_matches('/').to_lowercase();
+    let wiki_origin = origin(root);
+    let mut seen_origins: Vec<String> = vec![];
+    for repo in repos {
+        let canon = std::fs::canonicalize(&repo).unwrap_or(repo.clone());
+        if canon == wiki_root || fixed.contains(&canon) {
+            continue; // 위키 자신은 원천이 아니다. 고정 원천은 위에 있다
+        }
+        // 같은 저장소의 다른 사본(같은 origin)은 처음 것 하나만
+        let o = origin(&repo);
+        if !o.is_empty() && (o == wiki_origin || seen_origins.contains(&o)) {
+            continue;
+        }
+        let n = my_commits(&repo, &names, since).len();
+        if n > 0 {
+            if !o.is_empty() {
+                seen_origins.push(o);
+            }
+            push(&mut out, slug("code", &wiki::name(&repo)), "code", repo.to_string_lossy().into_owned(), n);
+        }
+    }
+    let home = wiki::home();
+    let user_prefix = format!("-{}-", home.to_string_lossy().trim_start_matches('/').replace('/', "-"));
+    let mut projs: Vec<PathBuf> = std::fs::read_dir(home.join(".claude").join("projects")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    projs.sort();
+    for d in projs {
+        let n = wiki::name(&d);
+        // 임시 · 스크래치 · 워크트리 세션은 뺀다
+        if n.starts_with("-private-") || n.contains("Library-Application-Support") || n.contains("-claude-spares") || n.contains("-claude-worktrees") {
+            continue;
+        }
+        let cnt = std::fs::read_dir(&d).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e == "jsonl").unwrap_or(false) && mtime_since(p, since)).count();
+        if cnt > 0 {
+            let short = n.strip_prefix(&user_prefix).unwrap_or(&n).trim_start_matches("Desktop-").to_string();
+            push(&mut out, slug("claude", &short), "claude", d.to_string_lossy().into_owned(), cnt);
+        }
+    }
+    let cx = home.join(".codex").join("sessions");
+    let cnt = wiki::walk(&cx).into_iter().filter(|p| p.extension().map(|e| e == "jsonl").unwrap_or(false) && mtime_since(p, since)).count();
+    if cnt > 0 {
+        push(&mut out, "codex".into(), "codex", cx.to_string_lossy().into_owned(), cnt);
+    }
+    out
+}
+
+/// 이번 묶음에서 고른 원천 (id, kind, path). select.json의 picked, 없으면(옛 묶음) 고정 원천 중 고른 것
+fn picked_sources(root: &Path, dir: &Path) -> Vec<(String, String, String)> {
+    let sel = rj(&dir.join("scan").join("select.json"));
+    if let Some(a) = sel["picked"].as_array() {
+        return a.iter().filter_map(|v| Some((v["id"].as_str()?.to_string(), v["kind"].as_str()?.to_string(), v["path"].as_str()?.to_string()))).collect();
+    }
+    let ids = selected(dir);
+    sources(root).into_iter().filter(|(id, _, _)| ids.contains(id)).collect()
 }
 
 fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
@@ -76,23 +218,39 @@ fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 }
 
 fn select(root: &Path, dir: &Path, args: &[String]) -> i32 {
-    let all = sources(root);
+    let cpath = dir.join("scan").join("candidates.json");
     let Some(chosen) = opt(args, "--sources") else {
-        println!("수집할 원천을 고르세요(선택 창 · 복수 선택). 고른 뒤: yw-wiki scan select <batch> --sources id,…");
-        for (id, kind, path) in &all {
-            println!("  {id}  {kind}  {path}");
+        let since = opt(args, "--since").map(String::from).unwrap_or_else(|| default_since(root));
+        let found = discover(root, &since);
+        let list: Vec<Value> = found.iter().map(|(id, kind, path, n)| json!({"id": id, "kind": kind, "path": path, "count": n})).collect();
+        wj(&cpath, &json!({"since": since, "candidates": list}));
+        println!("{since} 이후 내 작업이 있는 곳 {}곳. 선택 창(복수 선택)으로 \"어떤 작업을 넣을까요?\"를 묻고, 고른 뒤: yw-wiki scan select <batch> --sources id,…", found.len());
+        let home = wiki::home().to_string_lossy().into_owned();
+        for (id, kind, path, n) in &found {
+            let unit = match kind.as_str() {
+                "code" => "커밋",
+                "claude" | "codex" => "세션",
+                _ => "파일",
+            };
+            println!("  {id}  {kind}  {n}{unit}  {}", path.replacen(&home, "~", 1));
         }
         return 0;
     };
+    let cand = rj(&cpath);
+    let Some(list) = cand["candidates"].as_array() else {
+        println!("후보가 없다. 먼저 yw-wiki scan select <batch> [--since D]로 후보를 찾는다");
+        return 1;
+    };
     let picked: Vec<String> = chosen.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-    let unknown: Vec<&String> = picked.iter().filter(|p| !all.iter().any(|(id, _, _)| id == *p)).collect();
+    let unknown: Vec<&String> = picked.iter().filter(|p| !list.iter().any(|c| c["id"].as_str() == Some(p.as_str()))).collect();
     if !unknown.is_empty() {
-        println!("등록되지 않은 원천: {}", unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
+        println!("후보에 없는 원천: {}", unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
         return 1;
     }
-    let ids: Vec<String> = all.iter().map(|(id, _, _)| id.clone()).collect();
-    wj(&dir.join("scan").join("select.json"), &json!({"sources": picked, "all": ids, "full": picked.len() == ids.len()}));
-    println!("고른 원천 {}개 기록: {}", picked.len(), picked.join(", "));
+    let entries: Vec<Value> = list.iter().filter(|c| picked.iter().any(|p| c["id"].as_str() == Some(p.as_str()))).map(|c| json!({"id": c["id"], "kind": c["kind"], "path": c["path"]})).collect();
+    let ids: Vec<Value> = list.iter().map(|c| c["id"].clone()).collect();
+    wj(&dir.join("scan").join("select.json"), &json!({"sources": picked, "picked": entries, "all": ids, "since": cand["since"], "full": picked.len() == ids.len()}));
+    println!("고른 원천 {}개 기록: {} ({} 이후)", picked.len(), picked.join(", "), cand["since"].as_str().unwrap_or("?"));
     0
 }
 
@@ -124,9 +282,10 @@ fn list(root: &Path, dir: &Path, args: &[String]) -> i32 {
         println!("NEXT=report");
         return crate::gate::STOP;
     }
-    let since = opt(args, "--since").map(String::from).unwrap_or_else(|| default_since(root));
+    let sel_since = rj(&dir.join("scan").join("select.json"))["since"].as_str().map(String::from);
+    let since = opt(args, "--since").map(String::from).or(sel_since).unwrap_or_else(|| default_since(root));
     let names = my_names(root);
-    for (id, kind, path) in sources(root).into_iter().filter(|(id, _, _)| picked.contains(id)) {
+    for (id, kind, path) in picked_sources(root, dir) {
         let base = if Path::new(&path).is_absolute() || path.starts_with('~') { PathBuf::from(wiki::expand(&path)) } else { root.join(&path) };
         let mut read: Vec<Value> = vec![];
         let mut status = "scanned";
@@ -135,15 +294,8 @@ fn list(root: &Path, dir: &Path, args: &[String]) -> i32 {
         } else {
             match kind.as_str() {
                 "code" => {
-                    let branch = ["main", "master"].into_iter().find(|b| wiki::git(&base, &["rev-parse", "--verify", "-q", b]).status.success()).unwrap_or("HEAD");
-                    for n in &names {
-                        let o = wiki::git(&base, &["log", branch, &format!("--since={since}"), &format!("--author={n}"), "--format=%H\t%ad\t%s", "--date=short"]);
-                        for l in wiki::out(&o).lines() {
-                            let f: Vec<&str> = l.splitn(3, '\t').collect();
-                            if f.len() == 3 && !read.iter().any(|r| r["id"] == f[0]) {
-                                read.push(json!({"id": f[0], "reference": format!("{id}@{}", &f[0][..f[0].len().min(12)]), "date": f[1], "note": f[2]}));
-                            }
-                        }
+                    for (h, d, subj) in my_commits(&base, &names, &since) {
+                        read.push(json!({"id": h, "reference": format!("{id}@{}", &h[..h.len().min(12)]), "date": d, "note": subj}));
                     }
                 }
                 "claude" | "codex" => {
@@ -258,7 +410,12 @@ fn precheck(root: &Path, dir: &Path) -> i32 {
 }
 
 fn merge(root: &Path, dir: &Path) -> i32 {
-    let all = sources(root);
+    let mut all = picked_sources(root, dir);
+    for s in sources(root) {
+        if !all.iter().any(|(id, _, _)| *id == s.0) {
+            all.push(s);
+        }
+    }
     let picked = selected(dir);
     let mut since = String::new();
     let mut srcs = vec![];
@@ -464,7 +621,16 @@ pub fn session_main(args: &[String]) -> i32 {
     let (root, rest) = wiki::root_and_rest(args);
     if let Some(id) = opt(&rest, "--list") {
         let since = opt(&rest, "--since").map(String::from).unwrap_or_else(|| default_since(&root));
-        let Some((_, _, path)) = sources(&root).into_iter().find(|(i, k, _)| i == id && (k == "claude" || k == "codex")) else {
+        // 고정 원천, 없으면 묶음들의 후보(candidates.json)에서 찾는다
+        let mut known = sources(&root);
+        for e in std::fs::read_dir(root.join(wiki::CHANGES)).into_iter().flatten().flatten() {
+            for c in rj(&e.path().join("scan").join("candidates.json"))["candidates"].as_array().cloned().unwrap_or_default() {
+                if let (Some(i), Some(k), Some(p)) = (c["id"].as_str(), c["kind"].as_str(), c["path"].as_str()) {
+                    known.push((i.into(), k.into(), p.into()));
+                }
+            }
+        }
+        let Some((_, _, path)) = known.into_iter().find(|(i, k, _)| i == id && (k == "claude" || k == "codex")) else {
             println!("세션 원천이 아님: {id}");
             return 1;
         };
