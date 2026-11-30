@@ -269,10 +269,12 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   done
   # 서브에이전트: 다른 저장소 · 세션 읽기(git -C … log · blame · 2>&1)는 통과, 위키 밖 쓰기는 막힘
   hsub() { python3 -c 'import json,sys;print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[1],"session_id":"t","agent_id":"a1","tool_input":{"command":sys.argv[2]}}))' "$W" "$1" | (cd "$W" && "$BIN" hook --tool claude); }
-  for c in "git -C $TMP log --oneline -3" "git -C $TMP blame --line-porcelain a.md" "yw-wiki version 2>&1" "ls 1.WIKI_CHANGES 2>&1" "git -C $TMP merge-base --is-ancestor HEAD HEAD"; do
+  for c in "git -C $TMP log --oneline -3" "git -C $TMP blame --line-porcelain a.md" "yw-wiki version 2>&1" "ls 1.WIKI_CHANGES 2>&1" "git -C $TMP merge-base --is-ancestor HEAD HEAD" \
+    "git -C $TMP config --get user.name" "git -C $TMP remote -v" "echo x >&2"; do
     out=$(hsub "$c"); [ -z "$out" ] || fail "$p 서브에이전트 읽기를 막음: $c"
   done
-  for c in "git log > /tmp/x.txt" "git -C /tmp/r commit -m x" "cp a /tmp/b"; do
+  for c in "git log > /tmp/x.txt" "git -C /tmp/r commit -m x" "cp a /tmp/b" "git -C /tmp/r -c core.pager=x log" "ls >&/tmp/out.txt" \
+    "git -C /tmp/r branch -D x" "git -C /tmp/r remote add o https://x" "git -C /tmp/r config user.name x"; do
     hsub "$c" | grep -q deny || fail "$p 서브에이전트 밖 쓰기를 못 막음: $c"
   done
   [ -f "$W/.codex/hooks.json" ] && grep -q "hook --tool codex" "$W/.codex/hooks.json" || fail "$p Codex 훅 설정 없음"

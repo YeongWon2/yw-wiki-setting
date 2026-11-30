@@ -315,19 +315,17 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
             };
             k += 1;
             let Some(t) = target else { continue };
-            if is_redirect && (t.starts_with('&') || t == "-") {
+            if is_redirect && (t == "-" || t == "&-" || (t.len() > 1 && t.starts_with('&') && t[1..].chars().all(|c| c.is_ascii_digit()))) {
                 continue; // 2>&1 · >&2 · >&- 는 파일 디스크립터 복제 · 닫기
             }
+            let t = if is_redirect { t.trim_start_matches('&').to_string() } else { t }; // >&파일 은 파일 쓰기
             if t.starts_with('-') && !is_redirect {
                 continue;
             }
             let Some(rel) = rel_of(root, &t, cwd) else {
                 // 위키 밖: 실행 파일 덮기는 누구든, 서브에이전트는 어떤 쓰기도 막는다
                 // git config · branch · tag · remote는 읽기도 쓰기도 되므로 위키 밖에서는 인자 없는 꼴(목록 보기)만 읽기로 본다
-                let git_read = argv0 == "git" && {
-                    let sub = git_sub(args);
-                    GIT_READ.contains(&sub) && (!["config", "branch", "tag", "remote"].contains(&sub) || args.iter().any(|a| a == "--get" || a == "--list" || a == "-l" || a == "-v" || a == "--show-current" || a == "get-url"))
-                };
+                let git_read = argv0 == "git" && git_read_only(args);
                 let writes = is_redirect || !(READONLY.contains(&argv0.as_str()) && !in_place || git_read);
                 if writes {
                     if let Some(why) = outside_rule(&t, cwd, subagent) {
@@ -342,7 +340,7 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
                 return Some("원본(0.RAW)은 지우거나 옮기지 않습니다".into());
             }
             let Some(why) = write_rule(root, &rel, subagent) else { continue };
-            let readonly = READONLY.contains(&argv0.as_str()) && !in_place && !find_delete || argv0 == "git" && ["log", "show", "diff", "status", "blame", "ls-files", "grep", "add", "commit", "rev-parse", "rev-list", "merge-base", "cat-file"].contains(&git_sub(args));
+            let readonly = READONLY.contains(&argv0.as_str()) && !in_place && !find_delete || argv0 == "git" && (git_read_only(args) || ["add", "commit"].contains(&git_sub(args)));
             if is_redirect || !readonly {
                 return Some(why);
             }
@@ -434,7 +432,9 @@ fn git_sub(args: &[String]) -> &str {
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
-        if a == "-C" || a == "-c" || a == "--git-dir" || a == "--work-tree" || a == "--namespace" {
+        if a == "-c" || a.starts_with("--config-env") || a.starts_with("--exec-path") || a.starts_with("--git-dir") || a.starts_with("--work-tree") || a.starts_with("-c") && a.len() > 2 {
+            return ""; // 설정 · 실행 경로를 바꾸는 옵션: pager · textconv 등으로 명령이 돌 수 있다
+        } else if a == "-C" || a == "--namespace" {
             i += 2;
         } else if a.starts_with('-') {
             i += 1;
@@ -447,6 +447,26 @@ fn git_sub(args: &[String]) -> &str {
 
 /// git 읽기 전용 하위 명령
 const GIT_READ: &[&str] = &["log", "show", "diff", "status", "blame", "ls-files", "grep", "rev-parse", "rev-list", "merge-base", "cat-file", "describe", "shortlog", "ls-tree", "branch", "tag", "remote", "config"];
+
+/// git 명령이 읽기만 하는가. config · branch · tag · remote는 하위 명령 뒤 인자가 모두 좁은 허용 목록일 때만
+fn git_read_only(args: &[String]) -> bool {
+    let sub = git_sub(args);
+    if !GIT_READ.contains(&sub) {
+        return false;
+    }
+    let Some(pos) = args.iter().position(|a| a == sub) else { return false };
+    let rest: Vec<&str> = args[pos + 1..].iter().map(String::as_str).collect();
+    match sub {
+        "config" => match rest.as_slice() {
+            ["--list"] | ["-l"] | ["--get", _] | ["--get-all", _] | ["--show-origin", "--list"] => true,
+            _ => false,
+        },
+        "branch" => rest.iter().all(|a| ["--show-current", "-v", "-vv", "--list", "-a", "-r"].contains(a)),
+        "tag" => rest.iter().all(|a| ["--list", "-l"].contains(a)),
+        "remote" => matches!(rest.as_slice(), [] | ["-v"] | ["get-url", _]),
+        _ => true,
+    }
+}
 
 fn base(w: &str) -> String {
     w.rsplit('/').next().unwrap_or(w).to_string()
