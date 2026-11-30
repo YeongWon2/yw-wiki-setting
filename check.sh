@@ -20,6 +20,7 @@ BIN="$SRC/cli/target/release/yw-wiki"
 export PATH="$(dirname "$BIN"):$PATH" YW_NO_BUILD=1
 [ "$("$BIN" --version)" = "yw-wiki $(cat "$SRC/VERSION")" ] || { echo "실패: 실행 파일 버전이 VERSION과 다름"; exit 1; }
 export HOME="$TMP/home" YW_TODAY=2026-10-28 YW_NO_NETWORK=1
+unset XDG_CONFIG_HOME  # 러너(ubuntu)가 실제 홈의 .config를 가리키면 임시 HOME의 Obsidian 설정을 못 본다
 mkdir -p "$HOME"
 git config --global user.name check >/dev/null 2>&1 || true
 git config --global user.email check@example.invalid >/dev/null 2>&1 || true
