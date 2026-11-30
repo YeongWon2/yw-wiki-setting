@@ -259,10 +259,11 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
     "python3 -c \"open('2.LLM_WIKI/index.md','w').write('x')\"" "echo \$(rm 0.RAW/1.NOTES/원본.md)" "echo \`cp /tmp/x 2.LLM_WIKI/log.md\`" \
     "git commit -anm x" "git config core.hooksPath /dev/null" "echo x > .git/hooks/pre-commit" "cp /tmp/x $HOME/.local/bin/yw-wiki" "cd 0.RAW/1.NOTES && rm 원본.md" "cd 0.RAW && echo x > ../README.md" \
     "echo \$'\\''; rm 0.RAW/1.NOTES/원본.md" "cd /nonexistent; rm 0.RAW/1.NOTES/원본.md" "cd /tmp && cd - && echo x > README.md" \
-    "cd \$HOME && echo x > README.md" "cd /tmp | rm 0.RAW/1.NOTES/원본.md"; do
+    "cd \$HOME && echo x > README.md" "cd /tmp | rm 0.RAW/1.NOTES/원본.md" \
+    "true || cd /tmp && echo x > README.md" "cd -P 0.RAW/1.NOTES && rm 원본.md" "cd \$D && echo x > a.md"; do
     hsh "$c" | grep -q deny || fail "$p 훅이 못 막음: $c"
   done
-  for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x" "cd /tmp && echo x > README.md" "grep -n 'a\\|b' README.md" "echo 'a; rm 0.RAW/1.NOTES/원본.md'" "python3 -c \"print(open('2.LLM_WIKI/index.md').read()[:9])\"" "git config --get user.name"; do
+  for c in "cat 2.LLM_WIKI/index.md | head -3" "grep -n x 0.RAW/1.NOTES/원본.md" "echo 메모 > 0.RAW/1.NOTES/새메모.md" "awk 'NR<5' 2.LLM_WIKI/index.md" "yw-wiki check" "git add -A && git commit -m x" "cd /tmp && echo x > README.md" "ls; cd /tmp && echo x > README.md" "cd \$HOME && ls -la" "grep -n 'a\\|b' README.md" "echo 'a; rm 0.RAW/1.NOTES/원본.md'" "python3 -c \"print(open('2.LLM_WIKI/index.md').read()[:9])\"" "git config --get user.name"; do
     out=$(hsh "$c"); [ -z "$out" ] || fail "$p 훅이 막음: $c"
   done
   [ -f "$W/.codex/hooks.json" ] && grep -q "hook --tool codex" "$W/.codex/hooks.json" || fail "$p Codex 훅 설정 없음"

@@ -169,7 +169,10 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
     let segs = split_segments(cmd);
     let mut bases: Vec<PathBuf> = vec![cwd.to_path_buf()];
     let mut visited: Vec<PathBuf> = vec![cwd.to_path_buf()]; // cd - · popd는 거친 어느 폴더로든 돌아갈 수 있다
+    let mut unknown_cwd = false; // 풀 수 없는 cd(변수 · 명령 치환 · 글롭) 뒤: 기준 폴더를 모른다
+    let mut prev_sep = String::new();
     for (seg, sep) in segs {
+        let before = std::mem::replace(&mut prev_sep, sep.clone());
         let seg = seg.as_str();
         let words = shlex::split(seg).unwrap_or_else(|| seg.split_whitespace().map(String::from).collect());
         let mut i = 0;
@@ -180,10 +183,19 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
         let Some(argv0) = words.get(i).map(|w| base(w)) else { continue };
         let args = &words[i + 1..];
         if ["cd", "pushd", "popd", "chdir"].contains(&argv0.as_str()) {
+            // 옵션(-P · -L · --)은 빼고 대상을 본다. - · +N · popd는 거친 폴더 중 하나로 돌아간다
             let plain: Vec<&String> = args.iter().filter(|a| !a.starts_with('-') && !a.starts_with('+')).collect();
-            let literal = argv0 == "cd" && plain.len() == 1 && args.len() == 1 && !plain[0].chars().any(|c| "$`*?[]{}\\".contains(c)) && !(plain[0].starts_with('~') && !plain[0].starts_with("~/") && plain[0] != "~");
+            let unresolvable = plain.iter().any(|a| a.chars().any(|c| "$`*?[]{}\\".contains(c)) || (a.starts_with('~') && !a.starts_with("~/") && a.as_str() != "~"));
+            if unresolvable {
+                unknown_cwd = true;
+                continue;
+            }
             let resolve = |b: &Path, to: &str| -> PathBuf { if to.starts_with('~') { wiki::expand(to) } else if Path::new(to).is_absolute() { PathBuf::from(to) } else { b.join(to) } };
-            let targets: Vec<PathBuf> = if literal { bases.iter().map(|b| resolve(b, plain[0])).filter(|t| t.is_dir()).collect() } else { vec![] };
+            let to = plain.first().map(|s| s.as_str()).unwrap_or(if argv0 == "cd" && args.is_empty() { "~" } else { "" });
+            let targets: Vec<PathBuf> = if to.is_empty() { vec![] } else { bases.iter().map(|b| resolve(b, to)).filter(|t| t.is_dir()).collect() };
+            // 확실한 이동: 앞이 처음 · && · ; · 줄바꿈(|| · | 뒤면 cd가 건너뛰어질 수 있다), 뒤가 &&, cd <폴더> 하나
+            let prev_ok = ["", "&&", ";", "\n"].contains(&before.as_str());
+            let literal = argv0 == "cd" && plain.len() == 1 && !args.iter().any(|a| a == "-") && prev_ok;
             for t in &targets {
                 if !visited.contains(t) {
                     visited.push(t.clone());
@@ -200,6 +212,24 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
                 }
             }
             continue;
+        }
+        if unknown_cwd {
+            // 기준 폴더를 모르면 상대 경로에 쓰는 명령은 판정할 수 없다: 막는다(읽기 · 절대 경로는 아래 규칙대로)
+            let readonly = READONLY.contains(&argv0.as_str()) || argv0 == "git" && args.first().map(|g| ["log", "show", "diff", "status", "blame", "ls-files", "grep"].contains(&g.as_str())).unwrap_or(false);
+            // 리디렉션 대상(>f 붙임꼴 또는 > 다음 낱말)이 상대 경로인가
+            let is_rel = |t: &str| !t.is_empty() && !t.starts_with('/') && !t.starts_with('~') && t != "/dev/null";
+            let redirect_rel = args.iter().enumerate().any(|(k, a)| {
+                let head = a.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
+                if !head.starts_with('>') {
+                    return false;
+                }
+                let t = head.trim_start_matches('>').trim_start_matches('|');
+                if t.is_empty() { args.get(k + 1).map(|n| is_rel(n)).unwrap_or(false) } else { is_rel(t) }
+            });
+            let rel_arg = args.iter().any(|a| !a.starts_with('-') && !a.starts_with('/') && !a.starts_with('~') && !a.contains('>'));
+            if redirect_rel || (!readonly && rel_arg) {
+                return Some("기준 폴더를 알 수 없는 cd(변수 · 명령 치환 · 글롭) 뒤에는 상대 경로에 쓰지 않습니다. 절대 경로를 쓰거나 cd를 글자 그대로 씁니다".into());
+            }
         }
         for here in bases.clone() {
             let cwd = here.as_path();
