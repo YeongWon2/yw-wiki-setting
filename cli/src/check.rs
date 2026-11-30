@@ -225,7 +225,7 @@ fn staged_raw_changes(root: &Path) -> Vec<(char, String)> {
 }
 
 fn rel_s(rel: &Path) -> String {
-    rel.to_string_lossy().into_owned()
+    wiki::slash(rel)
 }
 
 /// 점검. (출력 줄, 종료 코드)

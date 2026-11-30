@@ -200,6 +200,15 @@ fn obsidian_json() -> PathBuf {
     if cfg!(target_os = "macos") {
         return h.join("Library").join("Application Support").join("obsidian").join("obsidian.json");
     }
+    if cfg!(windows) {
+        // Windows의 Obsidian은 %APPDATA%\obsidian\obsidian.json에 볼트 목록을 둔다.
+        return std::env::var_os("APPDATA")
+            .filter(|a| !a.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| h.join("AppData").join("Roaming"))
+            .join("obsidian")
+            .join("obsidian.json");
+    }
     std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| h.join(".config")).join("obsidian").join("obsidian.json")
 }
 
@@ -209,6 +218,14 @@ fn obsidian_running() -> bool {
         Ok("0") => return false,
         Ok("1") => return true,
         _ => {}
+    }
+    if cfg!(windows) {
+        // pgrep이 없다. tasklist는 찾지 못해도 0으로 끝나므로 출력에 프로세스 이름이 있는지 본다.
+        return std::process::Command::new("tasklist")
+            .args(["/FI", "IMAGENAME eq Obsidian.exe", "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("obsidian.exe"))
+            .unwrap_or(false);
     }
     std::process::Command::new("pgrep").args(["-xi", "obsidian"]).output().map(|o| o.status.success()).unwrap_or(false)
 }
@@ -818,6 +835,7 @@ fn asset_name() -> Option<&'static str> {
         ("macos", "aarch64") => Some("yw-wiki-darwin-arm64"),
         ("macos", "x86_64") => Some("yw-wiki-darwin-x86_64"),
         ("linux", "x86_64") => Some("yw-wiki-linux-x86_64"),
+        ("windows", "x86_64") => Some("yw-wiki-windows-x86_64.exe"),
         _ => None,
     }
 }
@@ -831,15 +849,11 @@ fn github_repo(sdir: &Path) -> Option<String> {
     ok.then(|| repo.to_string())
 }
 
+/// 파일의 SHA-256(소문자 16진수). 바깥 도구(shasum · sha256sum)는 Windows PowerShell에 없어 직접 잰다.
 fn sha256(p: &Path) -> Option<String> {
-    for (cmd, args) in [("shasum", vec!["-a", "256"]), ("sha256sum", vec![])] {
-        if let Ok(o) = std::process::Command::new(cmd).args(&args).arg(p).output() {
-            if o.status.success() {
-                return wiki::out(&o).split_whitespace().next().map(String::from);
-            }
-        }
-    }
-    None
+    use sha2::{Digest, Sha256};
+    let bytes = std::fs::read(p).ok()?;
+    Some(Sha256::digest(&bytes).iter().map(|x| format!("{x:02x}")).collect())
 }
 
 fn fetch(url: &str, to: &Path) -> Result<(), String> {
@@ -876,7 +890,7 @@ fn release_binary(sdir: &Path, sver: &str) -> Result<(), String> {
             (n.trim_start_matches('*') == asset).then(|| h.to_lowercase())
         });
         let want = want.ok_or("SHA256SUMS에 이 파일이 없음")?;
-        let got = sha256(&tmp).ok_or("해시 도구(shasum · sha256sum) 없음")?;
+        let got = sha256(&tmp).ok_or("받은 파일을 읽지 못함")?;
         if got != want {
             return Err("SHA-256이 맞지 않아 버림".to_string());
         }
@@ -885,7 +899,14 @@ fn release_binary(sdir: &Path, sver: &str) -> Result<(), String> {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
         }
-        std::fs::rename(&tmp, bin_dir.join("yw-wiki")).map_err(|e| e.to_string())
+        // Windows는 yw-wiki.exe이고, 실행 중인 exe(자기 자신)는 덮지 못해도 이름은 바꿀 수 있어 옛것을 .old로 비킨다.
+        let dest = bin_dir.join(format!("yw-wiki{}", std::env::consts::EXE_SUFFIX));
+        if cfg!(windows) && dest.exists() {
+            let old = dest.with_extension("exe.old");
+            let _ = std::fs::remove_file(&old);
+            std::fs::rename(&dest, &old).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())
     })();
     cleanup();
     r
@@ -916,7 +937,7 @@ fn ensure_binary(sdir: &Path, sver: &str) -> Option<String> {
     match o {
         Ok(o) if o.status.success() => Some(format!("실행 파일 yw-wiki v{} → v{sver} (릴리스 못 받아 직접 빌드: {why})", crate::VERSION)),
         Ok(o) => Some(format!("⚠ 실행 파일 다시 빌드 실패: {}", wiki::err(&o).lines().last().unwrap_or(""))),
-        Err(_) => Some("⚠ cargo 없음 — brew install rust 뒤 sh <세팅>/install.sh".into()),
+        Err(_) => Some("⚠ cargo 없음 — Rust(https://rustup.rs, 맥은 brew install rust) 설치 뒤 sh <세팅>/install.sh".into()),
     }
 }
 

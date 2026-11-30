@@ -63,7 +63,7 @@ pub fn main(args: &[String]) -> i32 {
             if wiki::rel_parts(rel).iter().any(|x| SKIP_DIRS.contains(&x.as_str())) {
                 continue;
             }
-            let rel_s = rel.to_string_lossy();
+            let rel_s = wiki::slash(rel);
             let body = wiki::strip_code(&wiki::read(&p));
             for c in md_link.captures_iter(&body).filter_map(|c| c.ok()) {
                 let target = c.get(1).unwrap().as_str();

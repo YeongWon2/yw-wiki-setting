@@ -82,7 +82,7 @@ fn readme(conf: &toml::Table) -> String {
 
 ## 새 PC에서 시작하기
 
-1. Rust: `brew install rust`
+1. Rust: https://rustup.rs (맥은 `brew install rust`도 된다)
 2. 세팅 받고 CLI · 길잡이 깔기: `git clone https://github.com/YeongWon2/yw-wiki-setting ~/.local/share/wiki/yw-wiki-setting` → `sh ~/.local/share/wiki/yw-wiki-setting/install.sh`
 3. 이 위키 받고 등록: `git clone <이 저장소> ~/Desktop/wiki/yw-wiki` → `yw-wiki setting register <그 폴더>`
 4. 폴더에서 Claude Code를 열면 세션 시작 때 최신 확인(main · 세팅 · Obsidian 플러그인)이 돈다. Obsidian으로 폴더를 열면 Git 플러그인이 메모를 원격과 맞춘다.
@@ -119,7 +119,7 @@ pub fn managed_files(sdir: &Path, profile: &str, name: &str, conf: Option<&toml:
         if src.components().any(|c| c.as_os_str() == "__pycache__") {
             continue;
         }
-        let rel = src.strip_prefix(&tools).unwrap().to_string_lossy().into_owned();
+        let rel = wiki::slash(src.strip_prefix(&tools).unwrap());
         out.push((format!("tools/{rel}"), wiki::read(&src)));
     }
     // 세션 시작 때 최신 확인
@@ -168,6 +168,7 @@ fn safe_managed(rel: &str) -> bool {
     plain && inside
 }
 
+#[cfg(unix)]
 fn executable(rel: &str) -> bool {
     rel.starts_with(".githooks/") || (rel.starts_with("tools/") && !rel[6..].contains('/') && rel.ends_with(".py"))
 }
@@ -285,7 +286,7 @@ pub fn new_wiki(sdir: &Path, profile: &str, dest: &Path, in_place: bool, git: bo
     // 프로필 시드 페이지(입구 지도 등): 없을 때만 한 번 깐다. 이미 있는 위키 페이지는 덮어쓰지 않는다
     let seed = prof_dir.join("seed");
     for src in wiki::walk(&seed).into_iter().filter(|p| wiki::is_md(p)) {
-        let rel = src.strip_prefix(&seed).unwrap().to_string_lossy().into_owned();
+        let rel = wiki::slash(src.strip_prefix(&seed).unwrap());
         if !dest.join(&rel).exists() {
             write(dest, &rel, &wiki::read(&src).replace("{{date}}", &wiki::today()));
         }
