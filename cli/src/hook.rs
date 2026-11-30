@@ -56,6 +56,8 @@ fn deny(c: &Call, why: &str) {
 
 /// 위키 루트 기준 상대 경로(루트 밖이면 None)
 fn rel_of(root: &Path, p: &str, cwd: &Path) -> Option<String> {
+    let p = bash_path(p);
+    let p = p.as_str();
     let path = if p.starts_with('~') { wiki::expand(p) } else if Path::new(p).is_absolute() { PathBuf::from(p) } else { cwd.join(p) };
     let norm = |x: &Path| -> PathBuf {
         let mut out = PathBuf::new();
@@ -190,7 +192,7 @@ fn segment_rules(root: &Path, cmd: &str, cwd: &Path, subagent: bool, depth: usiz
                 unknown_cwd = true;
                 continue;
             }
-            let resolve = |b: &Path, to: &str| -> PathBuf { if to.starts_with('~') { wiki::expand(to) } else if Path::new(to).is_absolute() { PathBuf::from(to) } else { b.join(to) } };
+            let resolve = |b: &Path, to: &str| -> PathBuf { let to = &bash_path(to); if to.starts_with('~') { wiki::expand(to) } else if Path::new(to).is_absolute() { PathBuf::from(to) } else { b.join(to) } };
             let to = plain.first().map(|s| s.as_str()).unwrap_or(if argv0 == "cd" && args.is_empty() { "~" } else { "" });
             let targets: Vec<PathBuf> = if to.is_empty() { vec![] } else { bases.iter().map(|b| resolve(b, to)).filter(|t| t.is_dir()).collect() };
             // 확실한 이동: 앞이 처음 · && · ; · 줄바꿈(|| · | 뒤면 cd가 건너뛰어질 수 있다), 뒤가 &&, cd <폴더> 하나
@@ -352,18 +354,25 @@ fn segment_one(root: &Path, argv0: &str, args: &[String], cwd: &Path, subagent: 
     None
 }
 
-/// Windows의 Git Bash 명령은 `/c/Users/…`처럼 드라이브를 쓴다. 그 모양을 `C:/Users/…`로 돌린다(다른 OS는 그대로).
-fn msys_drive(p: &str) -> String {
+/// Windows의 Git Bash 명령 경로를 OS 경로로 돌린다: `/c/Users/…` → `C:/Users/…`, `/tmp/…` → %TEMP%\…
+/// (Git Bash의 /tmp는 사용자 임시 폴더다). 다른 OS는 그대로다.
+fn bash_path(p: &str) -> String {
+    if !cfg!(windows) {
+        return p.to_string();
+    }
     let b = p.as_bytes();
-    if cfg!(windows) && b.len() >= 2 && b[0] == b'/' && b[1].is_ascii_alphabetic() && (b.len() == 2 || b[2] == b'/') {
+    if b.len() >= 2 && b[0] == b'/' && b[1].is_ascii_alphabetic() && (b.len() == 2 || b[2] == b'/') {
         return format!("{}:/{}", (b[1] as char).to_ascii_uppercase(), p.get(3..).unwrap_or(""));
+    }
+    if p == "/tmp" || p.starts_with("/tmp/") {
+        return format!("{}{}", std::env::temp_dir().to_string_lossy().trim_end_matches(['\\', '/']), &p[4..]);
     }
     p.to_string()
 }
 
 /// 위키 밖 쓰기 판정: yw-wiki 실행 파일은 누구든 막고, 서브에이전트는 /dev/null 말고 다 막는다
 fn outside_rule(p: &str, cwd: &Path, subagent: bool) -> Option<String> {
-    let p = msys_drive(p);
+    let p = bash_path(p);
     let p = p.as_str();
     let path = if p.starts_with('~') { wiki::expand(p) } else if Path::new(p).is_absolute() { PathBuf::from(p) } else { cwd.join(p) };
     let canon = |x: &Path| x.parent().and_then(|d| wiki::canonical(d).ok()).map(|d| d.join(x.file_name().unwrap_or_default())).unwrap_or(x.to_path_buf());
