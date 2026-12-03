@@ -236,6 +236,20 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   "$BIN" scan "$W" select $B --sources raw,code-mine >/dev/null && "$BIN" scan "$W" list $B >/dev/null && "$BIN" scan "$W" estimate $B | grep -q "예상" || fail "$p scan select · list · estimate"
   grep -q '"code-mine@' "$W/1.WIKI_CHANGES/$B/scan/code-mine.seen.json" || fail "$p 고른 저장소의 내 커밋이 읽을 목록에 없음"
   rm -rf "$HOME/Desktop/mine" "$HOME/Desktop/other" "$HOME/Desktop/mine-copy"
+  # 기간 시작일의 새벽 커밋도 센다(git은 시각 없는 날짜를 "그날 지금 시각"으로 읽는다)
+  mkdir -p "$HOME/Desktop/dawn" && git -C "$HOME/Desktop/dawn" init -q -b main && echo x > "$HOME/Desktop/dawn/a" && git -C "$HOME/Desktop/dawn" add a
+  GIT_AUTHOR_DATE=2026-10-28T00:00:05 GIT_COMMITTER_DATE=2026-10-28T00:00:05 git -C "$HOME/Desktop/dawn" -c user.name=me-test -c user.email=t@example.invalid commit -qm c
+  out=$("$BIN" scan "$W" select $B-dawn --since 2026-10-28)
+  echo "$out" | grep -q "code-dawn  code  1커밋" || { echo "$out"; fail "$p 기간 시작일 새벽의 내 커밋을 못 셈"; }
+  # 로컬 main이 뒤처져도 원격 기본 브랜치(origin/HEAD)에 합쳐진 내 커밋을 센다(PR로 합친 커밋은 원격에만 있다)
+  mkdir -p "$HOME/upstream" && git -C "$HOME/upstream" init -q -b main && echo x > "$HOME/upstream/a" && git -C "$HOME/upstream" add a
+  git -C "$HOME/upstream" -c user.name=someone -c user.email=s@example.invalid commit -qm base
+  git clone -q "$HOME/upstream" "$HOME/Desktop/behind"
+  echo y > "$HOME/upstream/a" && git -C "$HOME/upstream" -c user.name=me-test -c user.email=t@example.invalid commit -qam merged
+  git -C "$HOME/Desktop/behind" fetch -q
+  out=$("$BIN" scan "$W" select $B-behind --since 2000-01-01)
+  echo "$out" | grep -q "code-behind  code  1커밋" || { echo "$out"; fail "$p 원격 기본 브랜치에 합쳐진 내 커밋을 못 셈(로컬 main만 봄)"; }
+  rm -rf "$HOME/Desktop/dawn" "$HOME/Desktop/behind" "$HOME/upstream" "$W/1.WIKI_CHANGES/$B-dawn" "$W/1.WIKI_CHANGES/$B-behind"
   "$BIN" scan "$W" select $B --sources raw >/dev/null || fail "$p raw만 고르기"
   printf '{"items":[{"id":"x","reference":"/Users/a/b.md","status":"reviewed","classification":"new","comparison":"c"}]}' > "$W/1.WIKI_CHANGES/$B/scan/raw.json"
   "$BIN" scan "$W" precheck $B >/dev/null && fail "$p precheck가 로컬 절대 경로 · 빠진 항목을 못 잡음"
