@@ -105,17 +105,29 @@ fn find_repos(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn main_branch(repo: &Path) -> &'static str {
-    ["main", "master"].into_iter().find(|b| wiki::git(repo, &["rev-parse", "--verify", "-q", b]).status.success()).unwrap_or("HEAD")
+/// 운영 브랜치: 원격 기본 브랜치(origin/HEAD)를 먼저 본다. PR로 합친 커밋은 원격에만 있고 로컬 main은 뒤처져 있기 쉽다.
+/// 원격이 없으면 origin/main · origin/master, 그다음 로컬 main · master, 다 없으면 HEAD
+fn main_branch(repo: &Path) -> String {
+    let remote_head = wiki::out(&wiki::git(repo, &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"])).trim().to_string();
+    if !remote_head.is_empty() {
+        return remote_head;
+    }
+    ["origin/main", "origin/master", "main", "master"].into_iter().find(|b| wiki::git(repo, &["rev-parse", "--verify", "-q", b]).status.success()).unwrap_or("HEAD").to_string()
 }
 
-/// 저장소의 main(또는 master)에서 기간 안의 내 커밋 (해시, 날짜, 제목)
+/// git `--since` 값. 시각 없는 날짜(YYYY-MM-DD)는 git이 "그날 지금 시각"으로 읽어 그날 앞 시각 커밋을 빠뜨리므로 자정을 붙인다
+fn since_arg(since: &str) -> String {
+    let date_only = since.len() == 10 && since.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
+    if date_only { format!("--since={since} 00:00:00") } else { format!("--since={since}") }
+}
+
+/// 저장소 운영 브랜치(main_branch)에서 기간 안의 내 커밋 (해시, 날짜, 제목)
 fn my_commits(repo: &Path, names: &[String], since: &str) -> Vec<(String, String, String)> {
     let mut out = vec![];
     if names.is_empty() {
         return out;
     }
-    let mut args: Vec<String> = vec!["log".into(), main_branch(repo).into(), format!("--since={since}"), "--format=%H\t%ad\t%s".into(), "--date=short".into()];
+    let mut args: Vec<String> = vec!["log".into(), main_branch(repo), since_arg(since), "--format=%H\t%ad\t%s".into(), "--date=short".into()];
     args.extend(names.iter().map(|n| format!("--author={n}")));
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     for l in wiki::out(&wiki::git(repo, &a)).lines() {
