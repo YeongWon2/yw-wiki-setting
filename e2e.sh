@@ -120,6 +120,22 @@ for src in "$PERSONAL"; do
   [ -f "$B/2.LLM_WIKI/3.SOURCES/e2e 시험.md" ] || fail "$name 받은 뒤 파일 없음"
   ok "$name 다른 기기 자동 받기 — $(cat "$TMP/v")"
 
+  # 6-1. gate: 이 PC가 push해 원격이 앞선 것은 통과, 다른 기기가 push한 것은 NEXT=sync
+  "$BIN" sync "$A" >/dev/null || fail "$name gate 시험 전 sync 실패"
+  printf -- '# 내 push\n' > "$A/0.RAW/내 push.md"
+  git -C "$A" add -A && git -C "$A" commit -qm "e2e: 내 push" && git -C "$A" push -q origin main
+  printf '{"at":0,"origin":""}' > "$A/.yw-wiki/last-fresh.json"   # 10분 재사용을 끄고 원격을 다시 읽게 한다
+  "$BIN" gate "$A" > "$TMP/g" || { cat "$TMP/g"; fail "$name 내가 push한 뒤 gate가 멈춤"; }
+  grep -q "^통과$" "$TMP/g" || { cat "$TMP/g"; fail "$name 내가 push한 뒤 gate 통과 아님"; }
+  git -C "$B" pull -q --rebase origin main
+  printf -- '# 다른 기기 push\n' > "$B/0.RAW/다른 기기 push.md"
+  git -C "$B" add -A && git -C "$B" commit -qm "e2e: 다른 기기 push" && git -C "$B" push -q origin main
+  printf '{"at":0,"origin":""}' > "$A/.yw-wiki/last-fresh.json"
+  rc=0; "$BIN" gate "$A" > "$TMP/g" || rc=$?
+  [ $rc = 6 ] && grep -q "^NEXT=sync$" "$TMP/g" || { cat "$TMP/g"; fail "$name 다른 기기가 push한 뒤 gate가 NEXT=sync로 멈추지 않음"; }
+  "$BIN" sync "$A" >/dev/null || fail "$name 다른 기기 push 뒤 sync 실패"
+  ok "$name gate: 내 push는 통과 · 다른 기기 push는 sync"
+
   # 7. main이 아니면 경고
   git -C "$B" checkout -q -b 다른-브랜치
   "$BIN" version "$B" --force | grep -q "main 기준이 아니다" || fail "$name main 아님 경고 없음"

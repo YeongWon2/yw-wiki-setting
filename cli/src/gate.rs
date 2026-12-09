@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const HELP: &str = "yw-wiki gate [위키 경로] [--session]
 위키 명령(search · registry · inventory · scan · review · fix)은 이 판정을 먼저 지난다.
 통과: 마지막 sync가 0으로 끝났고, 그 뒤 원격 main에 새 커밋이 없다(원격 확인은 10분 재사용, 원격을 못 읽으면 12시간 안의 sync만 인정).
+      원격이 앞섰어도 그 커밋이 모두 이 PC에 있으면(이 PC가 push한 것뿐) 통과하고 기록을 새 원격으로 고친다.
 멈춤: 종료 코드 6과 한 줄 — NEXT=sync(yw-wiki sync 뒤 다시) · NEXT=wait(세션 시작 동기화가 끝나면 다시) · NEXT=report(사람에게 알리고 멈춤).
 --session: 세션 시작 훅용. 이미 최신이면 sync를 건너뛰고, 아니면 sync를 돌린 뒤 결과를 훅 JSON(systemMessage · additionalContext)으로 낸다. 언제나 종료 코드 0.";
 
@@ -69,6 +70,13 @@ pub fn session_running(root: &Path) -> bool {
     }
 }
 
+/// 동기화 뒤 원격이 움직인 것이 이 PC의 push뿐인가: 동기화한 원격 커밋에서 이어지고, 원격 커밋이 지금 HEAD에 들어 있다.
+/// 원격 커밋을 이 PC가 모르면(다른 기기가 push) 아니다
+fn own_push(root: &Path, synced: &str, head: &str) -> bool {
+    let anc = |a: &str, b: &str| wiki::git(root, &["merge-base", "--is-ancestor", a, b]).status.success();
+    !synced.is_empty() && anc(synced, head) && anc(head, "HEAD")
+}
+
 /// 판정. Ok면 통과, Err((next, 이유))면 멈춤
 pub fn check(root: &Path) -> Result<(), (&'static str, String)> {
     if std::env::var_os("YW_NO_GATE").is_some() {
@@ -98,6 +106,12 @@ pub fn check(root: &Path) -> Result<(), (&'static str, String)> {
     }
     match remote_head(root) {
         Some(head) if head == synced_origin => {
+            write_json(&state_dir(root).join("last-fresh.json"), &json!({"at": now(), "origin": head}));
+            Ok(())
+        }
+        // 원격이 앞선 커밋이 모두 이 PC에 있으면(내가 push한 것뿐) 받을 것이 없다. 기록을 새 원격으로 고쳐 통과한다
+        Some(head) if own_push(root, &synced_origin, &head) => {
+            write_json(&state_dir(root).join("last-sync.json"), &json!({"at": at, "code": 0, "origin": head}));
             write_json(&state_dir(root).join("last-fresh.json"), &json!({"at": now(), "origin": head}));
             Ok(())
         }
