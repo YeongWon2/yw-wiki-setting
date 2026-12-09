@@ -76,7 +76,7 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
     }
     let raw = unreferenced_raw(root);
     if !raw.is_empty() {
-        lines.push(format!("반영 안 된 원본 {}개 — 업데이트할 것: {}", raw.len(), raw.iter().take(5).cloned().collect::<Vec<_>>().join(", ")));
+        lines.push(format!("반영 안 된 원본 {}개(넣으라고 할 때만 넣음): {}", raw.len(), raw.iter().take(5).cloned().collect::<Vec<_>>().join(", ")));
     }
     // 점검 오류는 멈춤이 아니라 알림이다(위키 작업 끝 단계의 fix · check가 고친다)
     let (check_lines, _) = crate::check::run(root);

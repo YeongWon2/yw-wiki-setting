@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const HELP: &str = "yw-wiki scan <단계> <batch> …   (batch: YYYY-MM-DD-<주제>)
   select <batch> [--since D] [--sources id,…]
                                     인자 없이: 이 PC에서 기간 안에 내 작업이 있는 곳(내 커밋이 있는 저장소 · Claude/Codex 세션 폴더 · 원본)을
-                                    찾아 후보로 보인다(scan/candidates.json). --sources: 사람이 고른 후보만 scan/select.json에 남긴다
+                                    찾아 후보로 보인다(scan/candidates.json). --sources: 사람이 요청한 작업(방금 한 작업 · 이름을 댄 작업)의 원천만 scan/select.json에 남긴다
   list <batch> [--since YYYY-MM-DD] 고른 원천마다 기간 안에 바뀐 것(내 커밋 · 세션 · 문서 · 원본)을 scan/<id>.seen.json에
   estimate <batch>                  읽을 건수 · 크기로 시간 · 토큰을 추정해 scan/estimate.json에 남기고 알린다
   precheck <batch>                  읽기 에이전트 결과(scan/<id>.json)를 검사한다: 분류 · 대조 · 로컬 근거 · 읽을 목록 누락
@@ -15,7 +15,7 @@ pub const HELP: &str = "yw-wiki scan <단계> <batch> …   (batch: YYYY-MM-DD-<
   record <batch>                    이번 판정을 1.WIKI_CHANGES/seen.json 장부에 더한다(다음 조사가 바뀐 것만 연다)
   usage <batch> --step <단계> [--secs N] [--tokens N]   시간 · 토큰을 scan/usage.jsonl에 더한다
   candidates <batch>                반영 · 질문 후보 카드(분류별)를 낸다
-원천은 등록하지 않고 업데이트마다 고른다. 후보 찾는 곳은 wiki.toml [scan] roots(기본 ~/Desktop · ~/workspace · ~/Documents, 깊이 4)와
+원천은 등록하지 않는다. 업데이트는 사람이 요청한 작업만 넣으므로 후보 전체를 묻지 않고 요청에 맞는 원천만 고른다. 후보 찾는 곳은 wiki.toml [scan] roots(기본 ~/Desktop · ~/workspace · ~/Documents, 깊이 4)와
 ~/.claude/projects · ~/.codex/sessions. 늘 쓰는 곳을 고정하려면 [sources.<id>] kind = code | claude | codex | documents, path = …(선택).
 내 작성자는 wiki.toml [me] names와 git user.name · user.email(실행할 때만 읽고 남기지 않는다).";
 
@@ -242,7 +242,7 @@ fn select(root: &Path, dir: &Path, args: &[String]) -> i32 {
         let found = discover(root, &since);
         let list: Vec<Value> = found.iter().map(|(id, kind, path, n)| json!({"id": id, "kind": kind, "path": path, "count": n})).collect();
         wj(&cpath, &json!({"since": since, "candidates": list}));
-        println!("{since} 이후 내 작업이 있는 곳 {}곳. 선택 창(복수 선택)으로 \"어떤 작업을 넣을까요?\"를 묻고, 고른 뒤: yw-wiki scan select <batch> --sources id,…", found.len());
+        println!("{since} 이후 내 작업이 있는 곳 {}곳. 사람이 요청한 작업(이번 대화에서 방금 한 작업 · 이름을 댄 작업)의 원천만 고른다. 후보 전체를 묻지 않고, 어느 작업인지 불분명할 때만 묻는다. 고른 뒤: yw-wiki scan select <batch> --sources id,…", found.len());
         let home = wiki::home().to_string_lossy().into_owned();
         for (id, kind, path, n) in &found {
             let unit = match kind.as_str() {
