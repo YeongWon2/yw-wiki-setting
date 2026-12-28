@@ -101,6 +101,14 @@ $EV2/" -e 's/^maturity:.*/maturity: tested/'; expect ok "" "곳 둘인 tested가
   guide -e 's/^owner_checked:.*/owner_checked: true/' -e 's/^owner_checked_on:.*/owner_checked_on: 2026-10-28/'
   expect err "confirm 기록이 없다" "log 없는 owner_checked를 못 막음"
   "$BIN" log "$W" confirm "시험 원칙" "맞다" >/dev/null; expect ok "" "confirm 뒤 owner_checked가 통과하지 못함"
+  # 이름을 바꿔도 옛 이름을 별칭에 두면 확인 기록이 이어지고, 원본(0.RAW)의 옛 링크는 경고다
+  OLD_G=$G; G="$W/2.LLM_WIKI/2.GUIDES/새 원칙.md"; R="$W/0.RAW/1.NOTES/옛 링크.md"; rm "$OLD_G"
+  renamed() { guide -e 's/^owner_checked:.*/owner_checked: true/' -e 's/^owner_checked_on:.*/owner_checked_on: 2026-10-28/' -e 's/^title: .*/title: "새 원칙"/' -e 's/^# 시험 원칙$/# 새 원칙/' -e "s/^aliases:.*/aliases: [$1]/"; "$BIN" index "$W" >/dev/null; }
+  renamed "시험"; expect err "confirm 기록이 없다" "옛 제목과 다른 별칭으로 확인 기록이 넘어감"
+  renamed "시험 원칙"; expect ok "" "이름을 바꾼 guide의 확인 기록이 이어지지 않음"
+  mkdir -p "$W/0.RAW/1.NOTES"; printf '[[시험 원칙]]\n' > "$R"; expect warn "옛 이름 링크" "원본의 옛 이름 링크가 경고가 아님"
+  expect ok "" "원본의 옛 이름 링크가 커밋을 막음"
+  rm "$R" "$G"; G=$OLD_G; guide -e 's/^owner_checked:.*/owner_checked: true/' -e 's/^owner_checked_on:.*/owner_checked_on: 2026-10-28/'; "$BIN" index "$W" >/dev/null
   guide -e 's#^- $#- https://x.atlassian.net/browse/A-1#'; expect err "두지 않는 말" "[guard] patterns(내부 링크)를 못 잡음"
   guide; cp "$G" "$W/2.LLM_WIKI/2.GUIDES/시험원칙.md"; sed -i.bak 's/^title: .*/title: "시험원칙"/' "$W/2.LLM_WIKI/2.GUIDES/시험원칙.md"
   "$BIN" index "$W" >/dev/null; expect warn "중복 후보" "이름이 거의 같은 페이지를 못 잡음"

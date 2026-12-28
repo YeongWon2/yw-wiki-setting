@@ -87,8 +87,17 @@ fn key_facts(body: &str) -> usize {
         .unwrap_or(0)
 }
 
+/// 머리말 aliases. 페이지 이름을 바꾸면 옛 이름을 여기에 둔다.
+fn aliases_of(meta: &Meta) -> &[String] {
+    match meta.get("aliases") {
+        Some(Val::L(l)) => l,
+        _ => &[],
+    }
+}
+
 /// log.md에 그날 confirm 기록이 있고 그 기록(제목 · 세부)에 페이지 이름이 있나.
-fn confirmed(log_text: &str, day: &str, stem: &str) -> bool {
+/// 이름을 바꾼 페이지는 별칭(옛 이름)이 제목과 똑같은 기록도 그 페이지의 확인이다(기록은 추가만 하므로 옛 이름으로 남는다).
+fn confirmed(log_text: &str, day: &str, stem: &str, aliases: &[String]) -> bool {
     let prefix = format!("## [{day}] confirm |");
     let mut blocks: Vec<String> = vec![String::new()];
     for line in log_text.split_inclusive('\n') {
@@ -97,7 +106,10 @@ fn confirmed(log_text: &str, day: &str, stem: &str) -> bool {
         }
         blocks.last_mut().unwrap().push_str(line);
     }
-    blocks.iter().any(|b| b.starts_with(&prefix) && b.contains(stem))
+    blocks.iter().filter_map(|b| b.strip_prefix(&prefix)).any(|b| {
+        let title = b.lines().next().unwrap_or("").trim();
+        b.contains(stem) || aliases.iter().any(|a| a == title)
+    })
 }
 
 fn date_of(meta: &Meta, key: &str) -> Option<NaiveDate> {
@@ -184,7 +196,7 @@ fn check_guide(rel: &str, path: &Path, meta: &Meta, body: &str, log_text: &str, 
         match date_of(meta, "owner_checked_on") {
             None => e.push(format!("{rel}: owner_checked: true면 owner_checked_on(YYYY-MM-DD)이 있어야 한다")),
             Some(day) => {
-                if !confirmed(log_text, &day.to_string(), &stem) {
+                if !confirmed(log_text, &day.to_string(), &stem, aliases_of(meta)) {
                     e.push(format!("{rel}: {day} log에 confirm 기록이 없다 — yw-wiki log confirm \"{stem}\""));
                 }
             }
@@ -262,6 +274,14 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
         }
     }
 
+    // 원본(0.RAW)은 사람만 고치므로, 이름을 바꾼 페이지의 옛 링크는 별칭과 같으면 오류가 아니라 경고다
+    let raw_aliases: HashSet<String> = files
+        .iter()
+        .filter(|(p, rel)| wiki::is_md(p) && wiki::rel_parts(rel)[0] == wiki::WIKI)
+        .filter_map(|(p, _)| wiki::frontmatter(&wiki::read(p)).0)
+        .flat_map(|m| aliases_of(&m).to_vec())
+        .collect();
+
     let mut incoming: HashSet<String> = HashSet::new();
     let log_text = wiki::read(&wiki::log_path(root));
     let mut unchecked = 0;
@@ -286,7 +306,11 @@ pub fn run(root: &Path) -> (Vec<String>, i32) {
                 continue;
             }
             if !targets.contains(&name) {
-                o.errors.push(format!("{r}: 없는 문서 링크 [[{name}]]"));
+                if first == wiki::RAW && raw_aliases.contains(&name) {
+                    o.warnings.push(format!("{r}: 옛 이름 링크 [[{name}]] — 원본은 사람만 고친다"));
+                } else {
+                    o.errors.push(format!("{r}: 없는 문서 링크 [[{name}]]"));
+                }
             } else if name != stem && first != wiki::CHANGES && !(first == wiki::WIKI && wiki::SPECIAL.contains(&wiki::name(path).as_str())) {
                 // 목차 · 기록이 거는 링크는 들어오는 링크로 세지 않는다(모든 페이지가 목차에 있으므로)
                 incoming.insert(name);
