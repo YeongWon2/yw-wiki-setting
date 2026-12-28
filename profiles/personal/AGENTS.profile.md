@@ -51,7 +51,7 @@
 - 고르는 기준: "무엇인가"면 concept, "어떻게 하나 · 무엇을 지키나"면 guide, "무엇을 묶어 봤나"면 synthesis, "무엇을 정했나"면 decision. 세부 유형(`forms`)은 [세부 유형](.claude/skills/yw-wiki-update/references/forms.md).
 - 수업 entity의 Connections에는 그 수업의 concept · synthesis 페이지를 모두 링크한다.
 - 분야별 입구는 `<분야> 지도` synthesis로 두고 그 분야 guide · concept를 모두 링크한다. 회사 방식은 `<회사> 방식 지도`, 프로젝트 방식은 `<프로젝트> 방식 지도`(또는 방식이 2쪽 이하면 프로젝트 entity의 Connections)가 입구다.
-- 프로젝트 이름은 그 프로젝트 entity 제목의 앞부분(괄호 앞, 예: `가격인하`, `모먼트 레터`)을 쓴다.
+- 프로젝트 이름은 그 프로젝트 entity 제목의 앞부분(괄호 앞, 예: `가격인하`, `포유레터`)을 쓴다.
 
 ## 2. 회사 내용
 
